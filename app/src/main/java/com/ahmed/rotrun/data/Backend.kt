@@ -642,7 +642,7 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
         if (existing != null) {
             when (existing.status) {
                 "accepted", "pending" -> return null
-                // A decline already ended this request. Add starts a new one only after that row is gone.
+                // The old declined row has to go before a new request. Decline itself never calls this.
                 "declined" -> if (removeFriendship(existing.id) != null) return "Couldn't send that request."
             }
         }

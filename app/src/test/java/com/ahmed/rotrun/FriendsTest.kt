@@ -120,5 +120,7 @@ class FriendsTest {
 
         assertEquals(FriendActionState.Add, FriendCameoPick.actionState(you, sara, emptyList()))
         org.junit.Assert.assertFalse(FriendCameoPick.showsPending(you, sara, emptyList()))
+        assertEquals(listOf(pending), FriendCameoPick.withoutDeclined(listOf(pending, row)))
+        assertTrue(FriendCameoPick.withoutDeclined(listOf(row)).isEmpty())
     }
 }

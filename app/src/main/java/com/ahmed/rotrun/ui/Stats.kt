@@ -413,13 +413,24 @@ private fun ColumnScope.LeaderboardBody(
         }
     }
     friendTarget?.let { row ->
+        val meId = graph?.yourUserId?.takeIf { it.isNotBlank() } ?: repo.backend.userId.orEmpty()
+        val openRecords = com.ahmed.rotrun.logic.FriendCameoPick.withoutDeclined(graph?.records.orEmpty())
+        val openState = com.ahmed.rotrun.logic.FriendCameoPick.actionState(meId, row.userId, openRecords)
+        val openedOnRequest = remember(row.userId) {
+            openState == com.ahmed.rotrun.logic.FriendActionState.Pending ||
+                openState == com.ahmed.rotrun.logic.FriendActionState.Incoming
+        }
+        LaunchedEffect(openState) {
+            if (openedOnRequest &&
+                openState != com.ahmed.rotrun.logic.FriendActionState.Pending &&
+                openState != com.ahmed.rotrun.logic.FriendActionState.Incoming
+            ) {
+                friendTarget = null
+            }
+        }
         FriendActionDialog(
             name = com.ahmed.rotrun.logic.FriendCameoPick.displayName(row.name),
-            state = com.ahmed.rotrun.logic.FriendCameoPick.actionState(
-                repo.backend.userId.orEmpty(),
-                row.userId,
-                graph?.records.orEmpty(),
-            ),
+            state = openState,
             onAdd = {
                 val id = row.userId
                 val records = graph?.records.orEmpty()
@@ -431,13 +442,12 @@ private fun ColumnScope.LeaderboardBody(
                 }
             },
             onAccept = {
-                val record = com.ahmed.rotrun.logic.FriendCameoPick.match(
-                    repo.backend.userId.orEmpty(),
-                    row.userId,
-                    graph?.records.orEmpty(),
-                )
+                val record = com.ahmed.rotrun.logic.FriendCameoPick.match(meId, row.userId, openRecords)
                 friendTarget = null
-                if (record != null) {
+                if (record == null) {
+                    friendNote = "Couldn't update that request."
+                    reloadFriends()
+                } else {
                     CoroutineScope(Dispatchers.IO).launch {
                         val message = repo.backend.setFriendStatus(record.id, "accepted")
                         withContext(Dispatchers.Main) { friendNote = message }
@@ -446,13 +456,12 @@ private fun ColumnScope.LeaderboardBody(
                 }
             },
             onDecline = {
-                val record = com.ahmed.rotrun.logic.FriendCameoPick.match(
-                    repo.backend.userId.orEmpty(),
-                    row.userId,
-                    graph?.records.orEmpty(),
-                )
+                val record = com.ahmed.rotrun.logic.FriendCameoPick.match(meId, row.userId, graph?.records.orEmpty())
                 friendTarget = null
-                if (record != null) {
+                if (record == null) {
+                    friendNote = "Couldn't update that request."
+                    reloadFriends()
+                } else {
                     dropRequest(record.id)
                     CoroutineScope(Dispatchers.IO).launch {
                         val message = repo.backend.setFriendStatus(record.id, "declined")

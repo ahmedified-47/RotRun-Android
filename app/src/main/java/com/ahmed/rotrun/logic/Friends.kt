@@ -162,6 +162,10 @@ object FriendCameoPick {
             record.status == "pending" && record.addresseeId.equals(me, ignoreCase = true)
         }
 
+    /** Declined rows are not a request and not a friendship. The leaderboard does not show them. */
+    fun withoutDeclined(records: List<FriendshipRecord>): List<FriendshipRecord> =
+        records.filterNot { it.status.equals("declined", ignoreCase = true) }
+
     /**
      * An accepted friend with no daily_xp row today is still a cameo.
      * Today's row supplies XP. A missing row is 0 XP and a known name, not a skip.
