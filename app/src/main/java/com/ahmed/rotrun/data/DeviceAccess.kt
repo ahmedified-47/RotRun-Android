@@ -48,9 +48,21 @@ object DeviceAccessReader {
 
     fun usageIntent(context: Context): Intent =
         Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
-            data = Uri.parse("package:${context.packageName}")
+            // ColorOS opens a blank page for the package-specific usage URI, so the
+            // toggle never appears. The full list is the page that actually grants it.
+            if (!colorOsFamily()) {
+                data = Uri.parse("package:${context.packageName}")
+            }
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
+
+    private fun colorOsFamily(): Boolean {
+        val brand = Build.MANUFACTURER.orEmpty() + Build.BRAND.orEmpty()
+        return brand.contains("oppo", ignoreCase = true) ||
+            brand.contains("realme", ignoreCase = true) ||
+            brand.contains("oneplus", ignoreCase = true) ||
+            brand.contains("oplus", ignoreCase = true)
+    }
 
     fun accessibilityIntent(): Intent =
         Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

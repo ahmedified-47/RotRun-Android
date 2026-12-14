@@ -118,11 +118,10 @@ fun OneTimeOffer(onRedeem: () -> Unit, onClose: () -> Unit) {
     val plans by PlayCatalog.plans.collectAsState()
     val purchasing by PlayCatalog.purchasing.collectAsState()
     val offer = plans[Products.YEARLY70]
-    val place = if (offer == null) BillingQuotes.placeholder(Products.YEARLY70) else null
     val monthly = plans[Products.MONTHLY]?.regularMicros
-    val off = if (offer != null) BillingQuotes.savingsPercent(Products.YEARLY70, offer, monthly) else BillingQuotes.placeholderSavings(Products.YEARLY70)
-    val price = offer?.formattedPrice ?: place?.shown
-    val thenLine = renewalLine(Products.YEARLY70, offer, place)
+    val off = BillingQuotes.savingsPercent(Products.YEARLY70, offer, monthly)
+    val price = offer?.formattedPrice ?: "Price from Google Play"
+    val thenLine = renewalLine(Products.YEARLY70, offer)
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.End) {
             CloseMark(onClose, paywallFill())
@@ -148,10 +147,8 @@ fun OneTimeOffer(onRedeem: () -> Unit, onClose: () -> Unit) {
                 modifier = Modifier.clip(CircleShape).background(Melt.Orange).padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
-        if (price != null) {
-            Text(price, color = ink, fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = 36.sp)
-            Text(Products.periodLabel(Products.YEARLY70), color = paywallSecondary(), fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 15.sp)
-        }
+        Text(price, color = ink, fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = 36.sp)
+        Text(Products.periodLabel(Products.YEARLY70), color = paywallSecondary(), fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 15.sp)
         if (thenLine != null) {
             Text(thenLine, color = paywallSecondary(), fontFamily = FontFamily.Default, fontSize = 14.sp)
         }
@@ -416,7 +413,6 @@ private fun renewsLine(state: SavedState): String? = when {
 @Composable
 private fun SettingsPlanCard(id: String, selected: Boolean, onClick: () -> Unit) {
     val quote = planQuote(id)
-    val place = if (quote == null) BillingQuotes.placeholder(id) else null
     val shape = ContinuousCornerShape(22.dp)
     val fill = if (rot().dark) Color(0xFF1C1C1E) else Color.White
     Column(
@@ -428,10 +424,10 @@ private fun SettingsPlanCard(id: String, selected: Boolean, onClick: () -> Unit)
             SaveBadge(id, quote)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(shownPrice(quote, place), color = paywallInk(), fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = 28.sp, modifier = Modifier.alignByBaseline())
+            Text(shownPrice(quote), color = paywallInk(), fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = 28.sp, modifier = Modifier.alignByBaseline())
             Text(Products.periodLabel(id), color = paywallSecondary(), fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 15.sp, modifier = Modifier.alignByBaseline())
         }
-        val thenLine = renewalLine(id, quote, place)
+        val thenLine = renewalLine(id, quote)
         if (thenLine != null) {
             Text(thenLine, color = paywallSecondary(), fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 14.sp)
         }
@@ -441,7 +437,6 @@ private fun SettingsPlanCard(id: String, selected: Boolean, onClick: () -> Unit)
 @Composable
 private fun OutlinePlanCard(id: String, selected: Boolean, onClick: () -> Unit) {
     val quote = planQuote(id)
-    val place = if (quote == null) BillingQuotes.placeholder(id) else null
     val shape = ContinuousCornerShape(18.dp)
     val stroke = if (selected) Melt.Action else if (rot().dark) Color(0x99545458) else Color(0x4A3C3C43)
     Column(
@@ -452,10 +447,10 @@ private fun OutlinePlanCard(id: String, selected: Boolean, onClick: () -> Unit) 
             Text(Products.planName(id), color = paywallInk(), fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             SaveBadge(id, quote)
             Spacer(Modifier.weight(1f))
-            Text(shownPrice(quote, place), color = paywallInk(), fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(shownPrice(quote), color = paywallInk(), fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Text(Products.periodLabel(id), color = paywallSecondary(), fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 13.sp)
         }
-        val thenLine = renewalLine(id, quote, place)
+        val thenLine = renewalLine(id, quote)
         if (thenLine != null) {
             Text(thenLine, color = paywallSecondary(), fontFamily = FontFamily.Default, fontSize = 13.sp)
         }
@@ -466,7 +461,7 @@ private fun OutlinePlanCard(id: String, selected: Boolean, onClick: () -> Unit) 
 private fun SaveBadge(id: String, quote: com.ahmed.rotrun.logic.PlanQuote?) {
     if (id != Products.YEARLY) return
     val plans by PlayCatalog.plans.collectAsState()
-    val badge = if (quote != null) BillingQuotes.savingsPercent(id, quote, plans[Products.MONTHLY]?.regularMicros) else BillingQuotes.placeholderSavings(id)
+    val badge = BillingQuotes.savingsPercent(id, quote, plans[Products.MONTHLY]?.regularMicros)
     if (badge == null) return
     Text(
         "SAVE $badge%",
@@ -487,16 +482,12 @@ private fun planQuote(id: String): com.ahmed.rotrun.logic.PlanQuote? {
 private fun mainSelection(selected: String): String =
     selected.takeIf { it == Products.YEARLY || it == Products.MONTHLY || it == Products.LIFETIME } ?: Products.YEARLY
 
-private fun shownPrice(quote: com.ahmed.rotrun.logic.PlanQuote?, place: BillingQuotes.PricePlaceholder?): String =
-    quote?.formattedPrice ?: place?.shown ?: "Price from Google Play"
+private fun shownPrice(quote: com.ahmed.rotrun.logic.PlanQuote?): String =
+    quote?.formattedPrice ?: "Price from Google Play"
 
-private fun renewalLine(id: String, quote: com.ahmed.rotrun.logic.PlanQuote?, place: BillingQuotes.PricePlaceholder?): String? {
-    if (id == Products.LIFETIME) return null
-    val renewal = when {
-        quote?.introPresent == true -> quote.renewalFormatted
-        quote == null -> place?.renewal
-        else -> null
-    } ?: return null
+private fun renewalLine(id: String, quote: com.ahmed.rotrun.logic.PlanQuote?): String? {
+    if (id == Products.LIFETIME || quote?.introPresent != true) return null
+    val renewal = quote.renewalFormatted ?: return null
     return "then $renewal${Products.periodLabel(id)}"
 }
 

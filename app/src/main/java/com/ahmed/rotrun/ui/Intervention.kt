@@ -59,6 +59,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -91,7 +92,6 @@ import com.ahmed.rotrun.logic.FriendCameoSurface
 import com.ahmed.rotrun.logic.InterventionCopy
 import com.ahmed.rotrun.logic.ShieldPalette
 import com.ahmed.rotrun.watch.AskBrainLaunch
-import kotlin.math.sin
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -568,27 +568,32 @@ private fun Quick(appName: String, friend: String?, onDismiss: () -> Unit, onUnl
 }
 
 @Composable
-private fun Breathing(friend: String?, kind: String, onDismiss: () -> Unit, onUnlock: (Int) -> Unit) {
+private fun Breathing(
+    @Suppress("UNUSED_PARAMETER") friend: String?,
+    @Suppress("UNUSED_PARAMETER") kind: String,
+    onDismiss: () -> Unit,
+    onUnlock: (Int) -> Unit,
+) {
     val context = LocalContext.current
     var phase by remember { mutableIntStateOf(0) }
-    var left by remember { mutableIntStateOf(4) }
+    var left by remember { mutableIntStateOf(3) }
     val labels = listOf("Breathe in.", "Hold.", "Breathe out.")
-    val lengths = listOf(4, 2, 4)
+    val lengths = listOf(3, 3, 3)
     val breath = remember { androidx.compose.animation.core.Animatable(1f) }
     LaunchedEffect(phase) {
         if (phase > 2) return@LaunchedEffect
         val vibrator = vibrator(context)
         when (phase) {
-            0 -> pulseHaptic(vibrator, (0.72f * 255).toInt(), 4000)
+            0 -> pulseHaptic(vibrator, (0.72f * 255).toInt(), 3000)
             1 -> runCatching { vibrator?.vibrate(VibrationEffect.createOneShot(40, 255)) }
-            2 -> pulseHaptic(vibrator, (0.55f * 255).toInt(), 4000)
+            2 -> pulseHaptic(vibrator, (0.55f * 255).toInt(), 3000)
         }
     }
     LaunchedEffect(phase) {
         if (phase > 2) return@LaunchedEffect
         when (phase) {
-            0 -> breath.animateTo(1.18f, androidx.compose.animation.core.tween(4000, easing = androidx.compose.animation.core.EaseInOut))
-            2 -> breath.animateTo(1f, androidx.compose.animation.core.tween(4000, easing = androidx.compose.animation.core.EaseInOut))
+            0 -> breath.animateTo(1.08f, androidx.compose.animation.core.tween(3000, easing = androidx.compose.animation.core.EaseInOut))
+            2 -> breath.animateTo(1f, androidx.compose.animation.core.tween(3000, easing = androidx.compose.animation.core.EaseInOut))
         }
     }
     LaunchedEffect(phase) {
@@ -602,7 +607,6 @@ private fun Breathing(friend: String?, kind: String, onDismiss: () -> Unit, onUn
         phase += 1
     }
     var ask by remember { mutableStateOf(true) }
-    val oneLiner = friend?.let { InterventionCopy.roast(kind, it) }?.takeIf { it.isNotBlank() } ?: "One quiet breath."
     androidx.compose.animation.AnimatedContent(
         targetState = phase <= 2,
         modifier = Modifier.fillMaxSize(),
@@ -613,90 +617,100 @@ private fun Breathing(friend: String?, kind: String, onDismiss: () -> Unit, onUn
         label = "breath-swap",
     ) { breathing ->
         if (breathing) {
-            BreathingCycle(left = left, scale = breath.value, title = labels[phase.coerceAtMost(2)], oneLiner = oneLiner)
+            BreathingCycle(left = left, scale = breath.value, title = labels[phase.coerceAtMost(2)])
         } else {
             BreathingGarden(asking = ask, onNah = onDismiss, onYes = { ask = false }, onUnlock = onUnlock, onNevermind = onDismiss)
         }
     }
 }
 
-private val BreathSerene = Color(0xFF8CC7EB)
 private val BreathNavy = Color(0xFF1F2E47)
-private val BreathSeconds = Color(0xFF386B9E)
 private val BreathSky = Color(0xFF9EDBFA)
 private val BreathGrass = Color(0xFF6BC761)
 private val BreathGrassDeep = Color(0xFF479E47)
 private val BreathBlue = Color(0xFF387AF5)
 
 @Composable
-private fun BreathingCycle(left: Int, scale: Float, title: String, oneLiner: String) {
-    var waveTime by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(16)
-            waveTime += 0.016f
-        }
+private fun BreathingCycle(left: Int, scale: Float, title: String) {
+    val fade = remember { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(left) {
+        fade.snapTo(1f)
+        delay(200)
+        fade.animateTo(0.45f, androidx.compose.animation.core.tween(800, easing = androidx.compose.animation.core.EaseOut))
     }
-    val shift = sin(waveTime * (kotlin.math.PI.toFloat() / 6f)) * 18f
-    Box(Modifier.fillMaxSize().background(BreathSerene)) {
-        Column {
-            Box(Modifier.fillMaxWidth().height(120.dp).background(Color.White))
-            Canvas(Modifier.fillMaxWidth().height(72.dp).offset(y = (-8).dp)) {
-                val t = waveTime * 28f
-                breathWave(Color(0xFFD1EDFA), 14.dp.toPx(), t + shift, 0f)
-                breathWave(Color(0xFFB3E0F5), 18.dp.toPx(), t - shift * 0.7f, 10.dp.toPx())
-                breathWave(BreathSerene, 12.dp.toPx(), t + shift * 0.4f, 22.dp.toPx())
+    Box(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawRect(Brush.verticalGradient(listOf(Color(0xFFB9E6FF), Color(0xFF8CC7EB), Color(0xFF7EBFEE))))
+            drawCircle(Color.White, radius = size.minDimension * 0.075f, center = Offset(size.width * 0.84f, size.height * 0.11f))
+            fun cloud(cx: Float, cy: Float, radius: Float) {
+                drawCircle(Color.White.copy(alpha = 0.95f), radius, Offset(cx, cy))
+                drawCircle(Color.White.copy(alpha = 0.95f), radius * 0.72f, Offset(cx - radius, cy + radius * 0.2f))
+                drawCircle(Color.White.copy(alpha = 0.95f), radius * 0.78f, Offset(cx + radius * 0.9f, cy + radius * 0.25f))
             }
+            cloud(size.width * 0.18f, size.height * 0.14f, size.minDimension * 0.05f)
+            cloud(size.width * 0.42f, size.height * 0.08f, size.minDimension * 0.038f)
+            cloud(size.width * 0.58f, size.height * 0.18f, size.minDimension * 0.032f)
+            drawOval(
+                BreathGrass,
+                topLeft = Offset(-size.width * 0.08f, size.height * 0.68f),
+                size = Size(size.width * 0.62f, size.height * 0.22f),
+            )
+            val trunkW = 14.dp.toPx()
+            val trunkH = size.height * 0.06f
+            val treeX = size.width * 0.16f
+            val treeY = size.height * 0.70f
+            drawRect(Color(0xFF8A5A32), topLeft = Offset(treeX - trunkW / 2f, treeY), size = Size(trunkW, trunkH))
+            drawCircle(BreathGrassDeep, radius = 34.dp.toPx(), center = Offset(treeX, treeY))
+            drawCircle(Color(0xFF57B35A), radius = 22.dp.toPx(), center = Offset(treeX - 18.dp.toPx(), treeY + 10.dp.toPx()))
+            drawRect(Color(0xFFF3D7A4), topLeft = Offset(0f, size.height * 0.80f), size = Size(size.width, size.height * 0.20f))
+            drawOval(Color(0xFF9AA3AD), topLeft = Offset(size.width * 0.40f, size.height * 0.86f), size = Size(42.dp.toPx(), 20.dp.toPx()))
+            drawOval(Color(0xFFB7BEC6), topLeft = Offset(size.width * 0.58f, size.height * 0.90f), size = Size(30.dp.toPx(), 16.dp.toPx()))
+            drawOval(Color(0xFF7E8791), topLeft = Offset(size.width * 0.74f, size.height * 0.84f), size = Size(24.dp.toPx(), 14.dp.toPx()))
         }
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 28.dp),
+            Modifier.fillMaxSize().padding(top = 36.dp, start = 24.dp, end = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            Spacer(Modifier.weight(1f).heightIn(min = 160.dp))
-            CartoonBrain(
-                BrainStyle.Meditating,
-                Modifier.size(200.dp).graphicsLayer { scaleX = scale; scaleY = scale },
-                animated = false,
+            Text(
+                "\u221220 XP · caught rotting",
+                color = Color(0xFF3A3A3C),
+                fontFamily = Nunito,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                modifier = Modifier.clip(CircleShape).background(Color(0xFFD1D1D6)).padding(horizontal = 14.dp, vertical = 8.dp),
             )
-            androidx.compose.animation.AnimatedContent(
-                title,
-                transitionSpec = { androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(350)) togetherWith androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(350)) },
-                label = "phase",
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "BREATHE",
+                color = BreathNavy.copy(alpha = 0.7f),
+                fontFamily = Nunito,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                letterSpacing = 4.sp,
+            )
+            Spacer(Modifier.height(10.dp))
+            Box(
+                Modifier.size(188.dp).border(4.dp, Color.White, CircleShape).background(Color.White.copy(alpha = 0.38f), CircleShape),
+                contentAlignment = Alignment.Center,
             ) {
-                Text(it, color = BreathNavy, fontFamily = Nunito, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                CartoonBrain(
+                    BrainStyle.Meditating,
+                    Modifier.size(144.dp).graphicsLayer { scaleX = scale; scaleY = scale },
+                    animated = false,
+                )
             }
+            Spacer(Modifier.height(12.dp))
+            Text(title, color = BreathNavy, fontFamily = Nunito, fontSize = 40.sp, fontWeight = FontWeight.Bold)
             Text(
-                "$left second${if (left == 1) "" else "s"}",
-                color = BreathSeconds,
+                "$left",
+                color = BreathNavy,
                 fontFamily = Nunito,
-                fontSize = 18.sp,
+                fontSize = 64.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.graphicsLayer { alpha = fade.value }.blur((10f * (1f - fade.value)).dp),
             )
-            Text(
-                oneLiner,
-                color = BreathNavy.copy(alpha = 0.9f),
-                fontFamily = Nunito,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 16.sp,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.weight(1f))
         }
     }
-}
-
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.breathWave(color: Color, amplitude: Float, phase: Float, yOffset: Float) {
-    val path = Path()
-    path.moveTo(0f, amplitude + 8f + yOffset)
-    var x = 0f
-    while (x <= size.width) {
-        path.lineTo(x, amplitude + sin((x + phase) / 42f) * amplitude + yOffset)
-        x += 8f
-    }
-    path.lineTo(size.width, size.height)
-    path.lineTo(0f, size.height)
-    path.close()
-    drawPath(path, color)
 }
 
 @Composable

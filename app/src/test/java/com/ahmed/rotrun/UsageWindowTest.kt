@@ -1,5 +1,7 @@
 package com.ahmed.rotrun
 
+import android.app.AppOpsManager
+import android.app.usage.UsageEvents
 import com.ahmed.rotrun.data.DayUsage
 import com.ahmed.rotrun.data.Offender
 import com.ahmed.rotrun.data.UsageSlice
@@ -7,11 +9,15 @@ import com.ahmed.rotrun.data.UsageSnapshot
 import com.ahmed.rotrun.data.countedSampleMillis
 import com.ahmed.rotrun.data.ForegroundMark
 import com.ahmed.rotrun.data.dedupedUsageSlices
+import com.ahmed.rotrun.data.foregroundMark
 import com.ahmed.rotrun.data.foregroundSeconds
 import com.ahmed.rotrun.data.mergeHomeUsage
+import com.ahmed.rotrun.data.usageGranted
 import com.ahmed.rotrun.data.usageBucketDay
 import com.ahmed.rotrun.data.visibleSecondsOnDay
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -169,6 +175,24 @@ class UsageWindowTest {
         val merged = mergeHomeUsage(current, UsageSnapshot())
         assertEquals(90L, merged.todaySeconds)
         assertTrue(merged.authorized)
+    }
+
+    @Test
+    fun colorOsGrantCountsWhenTheUsageQueryHasRows() {
+        assertTrue(usageGranted(AppOpsManager.MODE_ALLOWED, probeHasRows = false))
+        assertTrue(usageGranted(AppOpsManager.MODE_IGNORED, probeHasRows = true))
+        assertTrue(usageGranted(AppOpsManager.MODE_DEFAULT, probeHasRows = true))
+        assertFalse(usageGranted(AppOpsManager.MODE_IGNORED, probeHasRows = false))
+        assertFalse(usageGranted(AppOpsManager.MODE_DEFAULT, probeHasRows = false))
+    }
+
+    @Test
+    fun legacyForegroundEventsStillCount() {
+        assertEquals(true, foregroundMark(UsageEvents.Event.ACTIVITY_RESUMED))
+        assertEquals(true, foregroundMark(UsageEvents.Event.MOVE_TO_FOREGROUND))
+        assertEquals(false, foregroundMark(UsageEvents.Event.ACTIVITY_PAUSED))
+        assertEquals(false, foregroundMark(UsageEvents.Event.MOVE_TO_BACKGROUND))
+        assertNull(foregroundMark(UsageEvents.Event.SCREEN_INTERACTIVE))
     }
 
     @Test

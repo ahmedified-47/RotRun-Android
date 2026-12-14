@@ -6,7 +6,7 @@
     <string name="focus_widget_description">Start a 15, 30, 45, or 60 minute Focus session and watch the timer on your Home Screen.</string>
     <string name="accessibility_disclosure">RotRun uses Accessibility to detect when you open apps you chose to block and to show a blocking screen; no personal data is collected or shared via this service.</string>
     <color name="meadow">#3DB370</color>
-    <color name="ic_launcher_background">#FFF4EC</color>
+    <color name="ic_launcher_background">#FFFFFF</color>
     <color name="icon_default">#B8E1FA</color>
     <color name="icon_grassy">#8CD1ED</color>
     <color name="icon_spark">#FFC76B</color>

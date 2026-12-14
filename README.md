@@ -12,9 +12,9 @@ Open `RotRun-Android` in Android Studio (compile SDK 37.2) and run the `app` con
 
 ## Premium
 
-The release build, including Play internal testing, always shows the paywall. Live prices come from Google Play `formattedPrice`. The app queries only these ids: `com.ahmed.rotrun.subscription.monthly`, `.yearly`, `.yearly70`, and lifetime `com.ahmed.rotrun.lifetime`. An intro price shows that Play price, then `then {regular}/year`. SAVE and the one-time offer percent use the Play quote. Placeholders appear only before Play returns a price: monthly US$12.99, yearly US$59.99 then US$155.99, yearly70 US$46.99 then US$155.99, lifetime US$149.99.
+The release build, including Play internal testing, always shows the paywall. The paywall shows Google Play `formattedPrice` only. Until a product loads it says "Price from Google Play" and hides the percent badge. The app queries only these ids: `com.ahmed.rotrun.subscription.monthly`, `.yearly`, `.yearly70`, and lifetime `com.ahmed.rotrun.lifetime`. An intro price shows that Play price, then `then {regular}/year`. SAVE and the one-time offer percent use the live Play quote.
 
-Those Play products are already active. yearly70's base plan is US$155.99 with offer id `first-year-70` at US$46.99 for the first year (A$69.99). yearly's base plan is US$155.99 with offer id `first-year` at US$59.99. Monthly is US$12.99 with no offer. Lifetime purchase option `buy` is US$149.99 and is not consumable.
+To match the App Store, Play Console needs these base plans and intro phases. The app does not hardcode them. Monthly base plan `monthly`: A$19.99 / US$12.99, no intro. Yearly base plan `yearly` on `com.ahmed.rotrun.subscription.yearly`: A$249.99 / US$155.99, offer id `first-year` tagged `intro`, first phase A$99.99 / US$59.99 for one year, then the base plan. Yearly 70% off uses the same `yearly` base plan on `com.ahmed.rotrun.subscription.yearly70`, offer id `first-year-70` tagged `intro`, first phase A$69.99 / US$46.99 for one year, then A$249.99 / US$155.99. Lifetime purchase option `buy`: A$299 / US$199, one time, not consumed.
 
 A signed internal AAB, from the repo root, once `keystore.properties` points at the release keystore (that file stays off git):
 
