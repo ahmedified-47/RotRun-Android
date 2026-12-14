@@ -37,10 +37,16 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -240,14 +246,13 @@ private fun ColumnScope.Shield(appName: String, packageName: String, onAsk: () -
             .shadow(16.dp, CircleShape, clip = false, ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f)),
     )
     Text(
-        copy.headline,
+        copy.headline.replace(". ", ".\n"),
         color = Color.White,
         fontFamily = Nunito,
-        fontSize = 34.sp,
+        fontSize = 32.sp,
         fontWeight = FontWeight.Bold,
         textAlign = TextAlign.Center,
-        lineHeight = 36.sp,
-        letterSpacing = (-0.3).sp,
+        lineHeight = 38.sp,
         modifier = Modifier.padding(horizontal = 28.dp),
     )
     Column(
@@ -597,7 +602,7 @@ private fun Breathing(friend: String?, kind: String, onDismiss: () -> Unit, onUn
         phase += 1
     }
     var ask by remember { mutableStateOf(true) }
-    val oneLiner = friend?.let { InterventionCopy.roast(kind, it) }?.takeIf { it.isNotBlank() }
+    val oneLiner = friend?.let { InterventionCopy.roast(kind, it) }?.takeIf { it.isNotBlank() } ?: "One quiet breath."
     androidx.compose.animation.AnimatedContent(
         targetState = phase <= 2,
         modifier = Modifier.fillMaxSize(),
@@ -624,7 +629,7 @@ private val BreathGrassDeep = Color(0xFF479E47)
 private val BreathBlue = Color(0xFF387AF5)
 
 @Composable
-private fun BreathingCycle(left: Int, scale: Float, title: String, oneLiner: String?) {
+private fun BreathingCycle(left: Int, scale: Float, title: String, oneLiner: String) {
     var waveTime by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -643,8 +648,12 @@ private fun BreathingCycle(left: Int, scale: Float, title: String, oneLiner: Str
                 breathWave(BreathSerene, 12.dp.toPx(), t + shift * 0.4f, 22.dp.toPx())
             }
         }
-        Column(Modifier.fillMaxSize().padding(horizontal = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Spacer(Modifier.height(160.dp))
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Spacer(Modifier.weight(1f).heightIn(min = 160.dp))
             CartoonBrain(
                 BrainStyle.Meditating,
                 Modifier.size(200.dp).graphicsLayer { scaleX = scale; scaleY = scale },
@@ -655,26 +664,23 @@ private fun BreathingCycle(left: Int, scale: Float, title: String, oneLiner: Str
                 transitionSpec = { androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(350)) togetherWith androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(350)) },
                 label = "phase",
             ) {
-                Text(it, color = BreathNavy, fontFamily = Nunito, fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp))
+                Text(it, color = BreathNavy, fontFamily = Nunito, fontSize = 32.sp, fontWeight = FontWeight.Bold)
             }
             Text(
                 "$left second${if (left == 1) "" else "s"}",
                 color = BreathSeconds,
                 fontFamily = Nunito,
                 fontSize = 18.sp,
-                modifier = Modifier.padding(top = 18.dp),
             )
-            if (oneLiner != null) {
-                Text(
-                    oneLiner,
-                    color = BreathNavy.copy(alpha = 0.9f),
-                    fontFamily = Nunito,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 16.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 18.dp),
-                )
-            }
+            Text(
+                oneLiner,
+                color = BreathNavy.copy(alpha = 0.9f),
+                fontFamily = Nunito,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 16.sp,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.weight(1f))
         }
     }
 }
@@ -773,21 +779,38 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.zenGarden() {
         drawCircle(ring, radius = radius.dp.toPx(), center = ringCenter, style = Stroke(width = 3.dp.toPx()))
     }
     val treeX = size.width * 0.18f
-    val treeY = size.height * 0.42f
+    val horizon = size.height * 0.42f
+    val unit = 1.dp.toPx()
+    // iOS tree is a bottom-aligned stack 183.36pt tall, centered on the horizon, canopy offset up 50pt.
+    val stackH = 183.36f * unit
+    val stackTop = horizon - stackH / 2f
+    val trunkH = 90f * unit
     drawRoundRect(
         Color(0xFF38241A),
-        topLeft = Offset(treeX - 9.dp.toPx(), treeY),
-        size = Size(18.dp.toPx(), 90.dp.toPx()),
-        cornerRadius = CornerRadius(9.dp.toPx()),
+        topLeft = Offset(treeX - 9f * unit, stackTop + stackH - trunkH),
+        size = Size(18f * unit, trunkH),
+        cornerRadius = CornerRadius(9f * unit),
     )
-    gardenFoliage(treeX, treeY - 78.dp.toPx(), 88.dp.toPx())
-    gardenFoliage(treeX, treeY - 54.dp.toPx(), 108.dp.toPx())
-    gardenFoliage(treeX, treeY - 28.dp.toPx(), 92.dp.toPx())
+    gardenCanopy(treeX, stackTop, unit, 0f, 63.36f, 88f)
+    gardenCanopy(treeX, stackTop, unit, 51.36f, 77.76f, 108f)
+    gardenCanopy(treeX, stackTop, unit, 117.12f, 66.24f, 92f)
     gardenRock(size.width * 0.82f, size.height * 0.55f, 86.dp.toPx(), 54.dp.toPx())
     gardenRock(size.width * 0.72f, size.height * 0.62f, 52.dp.toPx(), 36.dp.toPx())
     gardenRock(size.width * 0.50f, size.height * 0.72f, 120.dp.toPx(), 28.dp.toPx())
     drawOval(Color(0xFF38943D), Offset(size.width * 0.38f - 18.dp.toPx(), size.height * 0.66f - 11.dp.toPx()), Size(36.dp.toPx(), 22.dp.toPx()))
     drawOval(Color(0xFF38943D), Offset(size.width * 0.58f - 18.dp.toPx(), size.height * 0.68f - 11.dp.toPx()), Size(36.dp.toPx(), 22.dp.toPx()))
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.gardenCanopy(
+    treeX: Float,
+    stackTop: Float,
+    unit: Float,
+    top: Float,
+    height: Float,
+    width: Float,
+) {
+    val centerY = stackTop + top * unit + (height * unit) / 2f - 50f * unit
+    gardenFoliage(treeX, centerY, width * unit)
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.gardenCloud(cx: Float, cy: Float, width: Float, height: Float, alpha: Float) {
@@ -829,15 +852,17 @@ private fun BrainCall(friend: String?, onDecline: () -> Unit, onUnlock: (Int) ->
     }
     var step by remember { mutableIntStateOf(1) }
     IncomingRing(active = !accepted)
-    Box(Modifier.fillMaxSize().background(Color(0xFF14281C))) {
+    Box(Modifier.fillMaxSize()) {
+        if (accepted) Canvas(Modifier.fillMaxSize()) { mirrorMeadow() } else Box(Modifier.fillMaxSize().background(Color.Black))
         Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 "MIRROR MODE",
-                color = Color.White,
+                color = Color(0xFF1A522E),
                 fontFamily = Nunito,
                 fontWeight = FontWeight.Black,
                 fontSize = 13.sp,
-                modifier = Modifier.align(Alignment.Start).padding(top = 18.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.16f)).padding(horizontal = 12.dp, vertical = 6.dp),
+                letterSpacing = 1.1.sp,
+                modifier = Modifier.align(Alignment.Start).padding(top = 18.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.92f)).padding(horizontal = 12.dp, vertical = 6.dp),
             )
             if (!accepted) {
                 val ring = rememberPulse(1.08f, 1150, true)
@@ -851,13 +876,13 @@ private fun BrainCall(friend: String?, onDecline: () -> Unit, onUnlock: (Int) ->
                 Text("Wants a mirror match", color = Color.White.copy(alpha = 0.86f), fontFamily = Nunito, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, modifier = Modifier.padding(top = 6.dp))
                 Spacer(Modifier.weight(1f))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ChunkyButton("Decline", Color(0xFFCC3333), Color(0xFF8C1F1F), Modifier.weight(1f)) {
+                    ChunkyButton("Decline", Color(0xFFF25247), Color(0xFF8C1F1F), Modifier.weight(1f), Icons.Filled.Close) {
                         if (!incomingHandled) {
                             incomingHandled = true
                             onDecline()
                         }
                     }
-                    ChunkyButton("Accept", Color(0xFF38C766), Color(0xFF146628), Modifier.weight(1f)) {
+                    ChunkyButton("Accept", Color(0xFF38C766), Color(0xFF146628), Modifier.weight(1f), Icons.Filled.Videocam) {
                         if (incomingHandled || BrainCallPolicy.answerStartsVoice()) return@ChunkyButton
                         incomingHandled = true
                         accepted = true
@@ -876,7 +901,7 @@ private fun BrainCall(friend: String?, onDecline: () -> Unit, onUnlock: (Int) ->
                 CartoonBrain(if (step == 1) BrainStyle.Watch else BrainStyle.Pleading, Modifier.padding(top = 8.dp).size(180.dp), animated = false)
                 Spacer(Modifier.weight(1f))
                 if (step == 1) {
-                    ChunkyButton("Nah, you're right", BreathBlue, Color(0xFF0F3D9E), Modifier.fillMaxWidth(), onDecline)
+                    ChunkyButton("Nah, you're right", Color(0xFF217AFF), Color(0xFF0F3D9E), Modifier.fillMaxWidth(), icon = null, shield = true, onClick = onDecline)
                     Text("Yes, I really do", color = Color.White, fontFamily = Nunito, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, modifier = Modifier.padding(top = 12.dp).clickable { step = 2 })
                 } else {
                     DurationTiles(onUnlock, delays = listOf(0f, 0.05f, 0.10f), game = true)
@@ -900,18 +925,43 @@ private fun BrainCall(friend: String?, onDecline: () -> Unit, onUnlock: (Int) ->
 }
 
 @Composable
-private fun ChunkyButton(label: String, fill: Color, lip: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(modifier.clip(RoundedCornerShape(18.dp)).background(lip).clickable(onClick = onClick).padding(bottom = 4.dp)) {
-        Text(
-            label,
-            color = Color.White,
-            fontFamily = Nunito,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 16.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(fill).padding(vertical = 16.dp),
-        )
+private fun ChunkyButton(
+    label: String,
+    fill: Color,
+    lip: Color,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    shield: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Box(modifier.padding(bottom = 6.dp).clickable(onClick = onClick)) {
+        Box(Modifier.matchParentSize().offset(y = 5.dp).clip(CircleShape).background(lip))
+        Row(
+            Modifier.fillMaxWidth().clip(CircleShape).background(Brush.verticalGradient(listOf(fill.copy(alpha = 0.92f), fill))).padding(vertical = 16.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+            } else if (shield) {
+                Image(painterResource(R.drawable.ic_shield_fill), contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(label, color = Color.White, fontFamily = Nunito, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+        }
     }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.mirrorMeadow() {
+    drawRect(
+        Brush.verticalGradient(
+            listOf(Color(0xFF8FDBFA), Color(0xFF66C785), Color(0xFF338C57)),
+        ),
+    )
+    val center = Offset(size.width / 2f, size.height / 2f)
+    drawCircle(Color.White.copy(alpha = 0.45f), radius = 110.dp.toPx(), center = center + Offset(130.dp.toPx(), (-300).dp.toPx()))
+    drawCircle(Color.White.copy(alpha = 0.18f), radius = 70.dp.toPx(), center = center + Offset((-150).dp.toPx(), (-180).dp.toPx()))
 }
 
 @Composable
@@ -1004,10 +1054,15 @@ private fun CameoConfirm(
                 Text(initial, color = Color(0xFFFF9F0A), fontFamily = Nunito, fontWeight = FontWeight.Black, fontSize = 36.sp)
             }
             Text("Note from ${choice.name}", color = muted, fontFamily = Nunito, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.padding(top = 14.dp))
-            val spoken = remember(choice.name, choice.xp, choice.yourXp) {
-                CameoOffer.friendLine(choice.name, choice.xp, choice.yourXp)
-            }
-            Text(spoken.sentence, color = ink, fontFamily = Nunito, fontWeight = FontWeight.Bold, fontSize = 22.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
+            Text(
+                InterventionCopy.roast("note", choice.name),
+                color = ink,
+                fontFamily = Nunito,
+                fontWeight = FontWeight.Bold,
+                fontSize = 22.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 10.dp),
+            )
             Text("Opening $appName anyway?", color = muted, fontFamily = Nunito, fontWeight = FontWeight.Medium, fontSize = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
             CartoonBrain(BrainStyle.Watch, Modifier.padding(top = 12.dp).size(168.dp), animated = false)
             if (confirmBeforeOpen) {

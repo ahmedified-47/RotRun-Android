@@ -172,8 +172,8 @@ private fun DurationButton(context: Context, minutes: Int, font: Int, vertical: 
             textAlign = TextAlign.Center,
         ),
         modifier = modifier
-            .cornerRadius(20.dp)
-            .background(ColorProvider(Color(0xFF217AFF)))
+            .height(if (font >= 15) 40.dp else 36.dp)
+            .background(ImageProvider(R.drawable.widget_chip))
             .padding(vertical = vertical.dp)
             .clickable(actionStartActivity(focusIntent(context, minutes))),
     )

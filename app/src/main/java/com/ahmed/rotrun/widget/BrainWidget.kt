@@ -13,9 +13,9 @@ import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
-import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
@@ -122,22 +122,38 @@ private fun HealthColumn(
             if (known) "$health%" else "Not in yet",
             style = TextStyle(color = title, fontSize = if (known) percentSize.sp else (percentSize * 0.55f).sp, fontWeight = FontWeight.Bold),
             maxLines = 1,
+            modifier = GlanceModifier.height(percentSize.dp),
         )
-        Spacer(GlanceModifier.height(6.dp))
+        Spacer(GlanceModifier.height(4.dp))
         HealthBar(if (known) health else null, bar, night)
     }
 }
 
 @Composable
 private fun HealthBar(health: Int?, height: Int, night: Boolean) {
-    val track = if (night) Color(0x3D767680) else Color.Black.copy(alpha = 0.22f)
-    val fill = if (night) Color(0xFF217AFF) else Color.White
-    LinearProgressIndicator(
-        progress = (health ?: 0) / 100f,
-        modifier = GlanceModifier.fillMaxWidth().height(height.dp).cornerRadius((height / 2f).dp),
-        color = ColorProvider(fill),
-        backgroundColor = ColorProvider(track),
+    val context = androidx.glance.LocalContext.current
+    val widget = LocalSize.current
+    val large = widget.height > 220.dp
+    val trackDp = if (large) {
+        widget.width - 28.dp - 88.dp - 14.dp
+    } else {
+        (widget.width - 28.dp - 14.dp) / 2
+    }
+    val fraction = ((health ?: 0).coerceIn(0, 100)) / 100f
+    val density = context.resources.displayMetrics.density
+    val fillPx = (trackDp.value * density * fraction).coerceAtLeast(0f)
+    val barPx = height * density
+    val views = android.widget.RemoteViews(
+        context.packageName,
+        if (night) R.layout.widget_health_bar_night else R.layout.widget_health_bar,
     )
+    if (android.os.Build.VERSION.SDK_INT >= 31) {
+        views.setViewLayoutWidth(R.id.health_fill, fillPx, android.util.TypedValue.COMPLEX_UNIT_PX)
+        views.setViewLayoutHeight(R.id.health_bar_root, barPx, android.util.TypedValue.COMPLEX_UNIT_PX)
+        views.setViewLayoutHeight(R.id.health_fill, barPx, android.util.TypedValue.COMPLEX_UNIT_PX)
+        views.setViewLayoutHeight(R.id.health_rest, barPx, android.util.TypedValue.COMPLEX_UNIT_PX)
+    }
+    AndroidRemoteViews(views, GlanceModifier.fillMaxWidth().height(height.dp))
 }
 
 @Composable

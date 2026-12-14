@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 
@@ -17,6 +18,7 @@ import androidx.compose.ui.graphics.drawscope.translate
  * Same silhouette, limbs, face, and props. No new composition.
  */
 fun DrawScope.drawIosMascot(style: BrainStyle, showShadow: Boolean, blink: Boolean) {
+    clipRect {
     val scale = size.minDimension / 128f
     translate(size.width / 2f, size.height / 2f - 2f * scale) {
         scale(scale, scale, pivot = Offset.Zero) {
@@ -79,6 +81,7 @@ fun DrawScope.drawIosMascot(style: BrainStyle, showShadow: Boolean, blink: Boole
                 else -> Unit
             }
         }
+    }
     }
 }
 
