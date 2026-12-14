@@ -1,11 +1,13 @@
 package com.ahmed.rotrun
 
+import com.ahmed.rotrun.logic.FriendActionState
 import com.ahmed.rotrun.logic.FriendCameoCache
 import com.ahmed.rotrun.logic.FriendCameoPayload
 import com.ahmed.rotrun.logic.FriendCameoPick
 import com.ahmed.rotrun.logic.FriendCameoSurface
 import com.ahmed.rotrun.logic.FriendCode
 import com.ahmed.rotrun.logic.FriendshipPair
+import com.ahmed.rotrun.logic.FriendshipRecord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -72,5 +74,51 @@ class FriendsTest {
         )
         assertEquals(FriendCameoSurface.Hidden, FriendCameoCache.resolve(fresh, enabled = false, nowMillis = now))
         assertEquals("No friends on the board yet. Your Daily XP still counts.", FriendCameoPick.fallback)
+    }
+
+    @Test
+    fun acceptedFriendWithNoDailyXpIsStillACameo() {
+        val rot = "5fd086a0-88fb-4386-9368-72d89569d959"
+        val kept = FriendCameoPick.keepAccepted(
+            me = you,
+            acceptedIds = listOf(rot),
+            today = emptyList(),
+            names = mapOf(rot to "Rot R."),
+        )
+        assertEquals(1, kept.size)
+        assertEquals(rot, kept.first().userId)
+        assertEquals(0, kept.first().xp)
+        val choice = FriendCameoPick.select(kept, you, 40)
+        assertEquals("Rot R.", choice?.name)
+        assertEquals(0, choice?.xp)
+        val withToday = FriendCameoPick.keepAccepted(
+            me = you,
+            acceptedIds = listOf(rot, sara),
+            today = listOf(FriendCameoPick.Candidate(sara, "Sara Jones", 12, null)),
+            names = mapOf(rot to "Rot R."),
+        )
+        assertEquals(setOf(rot, sara), withToday.map { it.userId.lowercase() }.toSet())
+        assertEquals(0, withToday.first { it.userId == rot }.xp)
+        assertEquals(12, withToday.first { it.userId == sara }.xp)
+    }
+
+    @Test
+    fun declinedRequestIsNotPendingForEitherPerson() {
+        val row = FriendshipRecord("req-1", you, sara, "declined")
+        assertEquals(FriendActionState.Add, FriendCameoPick.actionState(you, sara, listOf(row)))
+        assertEquals(FriendActionState.Add, FriendCameoPick.actionState(sara, you, listOf(row)))
+        org.junit.Assert.assertFalse(FriendCameoPick.showsPending(you, sara, listOf(row)))
+        org.junit.Assert.assertFalse(FriendCameoPick.showsPending(sara, you, listOf(row)))
+
+        val pending = FriendshipRecord("req-2", you, sara, "pending")
+        assertEquals(FriendActionState.Pending, FriendCameoPick.actionState(you, sara, listOf(pending)))
+        assertEquals(FriendActionState.Incoming, FriendCameoPick.actionState(sara, you, listOf(pending)))
+        assertTrue(FriendCameoPick.showsPending(you, sara, listOf(pending)))
+        org.junit.Assert.assertFalse(FriendCameoPick.showsPending(sara, you, listOf(pending)))
+        assertEquals(listOf(pending), FriendCameoPick.incomingPending(sara, listOf(pending, row)))
+        assertTrue(FriendCameoPick.incomingPending(you, listOf(pending, row)).isEmpty())
+
+        assertEquals(FriendActionState.Add, FriendCameoPick.actionState(you, sara, emptyList()))
+        org.junit.Assert.assertFalse(FriendCameoPick.showsPending(you, sara, emptyList()))
     }
 }

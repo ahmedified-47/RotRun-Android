@@ -206,6 +206,7 @@ class BlockAccessibilityService : AccessibilityService() {
             onAsk = { openAsk(packageName, label) },
             onNah = { walkAway(packageName) },
             onUnlock = { minutes -> unlock(packageName, minutes) },
+            onCoverLost = { handler.post { coverLost() } },
         )
         showingChat = wantChat && overlay != null
         shownFor = if (overlay == null) null else packageName
@@ -310,6 +311,17 @@ class BlockAccessibilityService : AccessibilityService() {
             launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { startActivity(launch) }
         }
+    }
+
+    private fun coverLost() {
+        overlay = null
+        shownFor = null
+        shownAt = 0L
+        showingChat = false
+        covering = false
+        if (RotRunGraph.ready()) RotRunGraph.repo.clearAskIntervention()
+        val reading = UsageReader.foregroundResume(this)
+        route(reading?.packageName, reading?.packageName, reading?.atMillis ?: 0L, windowStateChanged = false)
     }
 
     private fun hide() {

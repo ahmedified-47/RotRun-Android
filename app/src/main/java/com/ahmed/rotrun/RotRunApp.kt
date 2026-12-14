@@ -112,6 +112,7 @@ class InterventionActivity : ComponentActivity() {
         val token = intent.getLongExtra(EXTRA_TOKEN, 0L).takeIf { it != 0L } ?: System.currentTimeMillis().also {
             intent.putExtra(EXTRA_TOKEN, it)
         }
+        approvedUnlock = false
         if (packageName.isNotBlank()) {
             showingPackage = packageName
             com.ahmed.rotrun.watch.ShieldSession.hold(packageName)
@@ -129,9 +130,10 @@ class InterventionActivity : ComponentActivity() {
                     repo = RotRunGraph.repo,
                     onDismiss = { goHome() },
                     onUnlock = { minutes ->
-                        if (!RotRunGraph.repo.grantUnlock(minutes)) {
+                        if (!com.ahmed.rotrun.watch.ShieldExit.grantsUnlock(approved = true) || !RotRunGraph.repo.grantUnlock(minutes)) {
                             RotRunGraph.repo.toast("Unlock waits until Focus ends")
                         } else {
+                            approvedUnlock = true
                             com.ahmed.rotrun.watch.ShieldSession.markOpened(packageName)
                             com.ahmed.rotrun.watch.BlockAccessibilityService.dismiss()
                             com.ahmed.rotrun.watch.BlockWatchService.dismiss()
@@ -154,6 +156,13 @@ class InterventionActivity : ComponentActivity() {
         if ((intent.getStringExtra(EXTRA_MODE) ?: "style") == "shield") finish()
     }
 
+    override fun onStop() {
+        super.onStop()
+        if (isChangingConfigurations) return
+        if ((intent.getStringExtra(EXTRA_MODE) ?: "style") == "shield") return
+        if (!com.ahmed.rotrun.watch.ShieldExit.grantsUnlock(approvedUnlock)) abandon()
+    }
+
     override fun onDestroy() {
         if ((intent.getStringExtra(EXTRA_MODE) ?: "style") == "shield") {
             super.onDestroy()
@@ -161,12 +170,23 @@ class InterventionActivity : ComponentActivity() {
         }
         val packageName = intent.getStringExtra(EXTRA_PACKAGE).orEmpty()
         if (showingPackage == packageName) showingPackage = null
+        if (!com.ahmed.rotrun.watch.ShieldExit.grantsUnlock(approvedUnlock)) {
+            abandon()
+        }
+        super.onDestroy()
+    }
+
+    /** Home, recents, back, or process teardown. No unlock, and the cover is drawn again. */
+    private fun abandon() {
+        if (abandoned) return
+        abandoned = true
+        val packageName = intent.getStringExtra(EXTRA_PACKAGE).orEmpty()
         if (!com.ahmed.rotrun.watch.ShieldSession.openedInto(packageName)) {
             com.ahmed.rotrun.watch.ShieldSession.release()
         }
-        com.ahmed.rotrun.watch.BlockAccessibilityService.dismiss()
-        com.ahmed.rotrun.watch.BlockWatchService.dismiss()
-        super.onDestroy()
+        if (RotRunGraph.ready()) RotRunGraph.repo.clearAskIntervention()
+        com.ahmed.rotrun.watch.BlockAccessibilityService.recheck()
+        com.ahmed.rotrun.watch.BlockWatchService.recheck()
     }
 
     private fun goHome() {
@@ -189,4 +209,7 @@ class InterventionActivity : ComponentActivity() {
         @Volatile
         var showingPackage: String? = null
     }
+
+    private var approvedUnlock = false
+    private var abandoned = false
 }

@@ -14,50 +14,59 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.mutableStateOf
 import androidx.annotation.DrawableRes
 import com.ahmed.rotrun.R
 import kotlin.math.sin
 import kotlinx.coroutines.delay
 
-/** iOS `Image("RotBrainCharacter")`. Sleep-cap, checking-watch, and pleading are this same file. */
+/** The iOS pose for a leftover drawable id. The picture itself is drawn, not this file. */
+fun styleForPose(@DrawableRes pose: Int): BrainStyle = when (pose) {
+    R.drawable.rot_checking_watch -> BrainStyle.Watch
+    R.drawable.rot_pleading -> BrainStyle.Pleading
+    R.drawable.rot_sleep_cap -> BrainStyle.SleepCap
+    else -> BrainStyle.Meadow
+}
+
 @Composable
 fun RotPose(@DrawableRes pose: Int, modifier: Modifier = Modifier, animated: Boolean = true) {
-    val minPx = with(LocalDensity.current) { 96.dp.roundToPx() }
-    var tallEnough by remember { mutableIntStateOf(0) }
-    val breath = rememberPulse(1.03f, 2400, animated && tallEnough >= minPx)
-    Image(
-        painter = painterResource(pose),
-        contentDescription = "Rot",
-        contentScale = ContentScale.Fit,
-        modifier = modifier.onSizeChanged { tallEnough = it.height }.graphicsLayer {
-            scaleX = breath
-            scaleY = breath
-        },
-    )
+    CartoonBrain(styleForPose(pose), modifier, animated)
 }
 
 @Composable
 fun CartoonBrain(style: BrainStyle, modifier: Modifier = Modifier, animated: Boolean = true) {
-    val label = style.name
-    if (label.isEmpty()) return
-    val minPx = with(LocalDensity.current) { 96.dp.roundToPx() }
-    var tallEnough by remember { mutableIntStateOf(0) }
-    val breath = rememberPulse(1.03f, 2400, animated && tallEnough >= minPx)
-    Image(
-        painter = painterResource(R.drawable.rot_mascot),
-        contentDescription = "Rot",
-        contentScale = ContentScale.Fit,
-        modifier = modifier.onSizeChanged { tallEnough = it.height }.graphicsLayer {
-            scaleX = breath
+    val density = LocalDensity.current
+    var heightPx by remember { mutableIntStateOf(0) }
+    val tall = with(density) { heightPx.toDp() } >= 96.dp
+    val canBlink = style != BrainStyle.Sleeping && style != BrainStyle.Meditating && style != BrainStyle.Spa && style != BrainStyle.Robe
+    var blink by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(style, animated, tall, canBlink) {
+        blink = false
+        if (!animated || !tall || !canBlink) return@LaunchedEffect
+        while (true) {
+            delay((2800L..4600L).random())
+            blink = true
+            delay(120)
+            blink = false
+        }
+    }
+    val breath = rememberPulse(1.026f, 2400, animated && tall)
+    Canvas(
+        modifier.onSizeChanged { heightPx = it.height }.graphicsLayer {
             scaleY = breath
+            transformOrigin = TransformOrigin(0.5f, 1f)
         },
-    )
+    ) {
+        val shadow = with(density) { size.minDimension.toDp() } >= 110.dp
+        drawIosMascot(style, showShadow = shadow, blink = blink)
+    }
 }
 
 /** Rank canvas. Frame at most every 0.08s. Reduce Motion is not checked, matching iOS. */

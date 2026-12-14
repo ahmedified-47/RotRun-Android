@@ -33,8 +33,12 @@ import com.ahmed.rotrun.data.RotRunGraph
 import com.ahmed.rotrun.logic.InterventionCopy
 import com.ahmed.rotrun.logic.ShieldPalette
 import com.ahmed.rotrun.logic.OverlayInsetTypes
+import com.ahmed.rotrun.ui.BrainStyle
+import com.ahmed.rotrun.ui.CartoonBrain
 import com.ahmed.rotrun.ui.InterventionFlow
 import com.ahmed.rotrun.ui.RotRunTheme
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 
 /**
  * While Ask my brain is on screen, both shields stay down. Otherwise a window
@@ -113,6 +117,7 @@ object ShieldOverlay {
         label: String,
         onAsk: () -> Unit,
         onLeave: () -> Unit,
+        onCoverLost: () -> Unit = {},
     ): View? {
         val copy = InterventionCopy.forPackage(packageName, label)
         val density = context.resources.displayMetrics.density
@@ -135,33 +140,12 @@ object ShieldOverlay {
             minimumHeight = px(12)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         }
-        val mascot = ImageView(context).apply {
-            setImageResource(R.drawable.rot_brain_character)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-            if (scale != 0f) {
-                val breath = ObjectAnimator.ofPropertyValuesHolder(
-                    this,
-                    PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.03f),
-                    PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.03f),
-                ).apply {
-                    duration = 2400L
-                    repeatCount = ObjectAnimator.INFINITE
-                    repeatMode = ObjectAnimator.REVERSE
-                    interpolator = android.view.animation.AccelerateDecelerateInterpolator()
-                }
-                addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-                    override fun onViewAttachedToWindow(v: View) { breath.start() }
-                    override fun onViewDetachedFromWindow(v: View) { breath.cancel() }
-                })
+        val mascot = OverlayHost(context).apply {
+            val compose = ComposeView(context).apply {
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+                setContent { CartoonBrain(BrainStyle.Meadow, Modifier.fillMaxSize()) }
             }
-            val size = px(176)
-            layoutParams = FrameLayout.LayoutParams(size, size, Gravity.CENTER)
-            elevation = 16f * density
-            if (Build.VERSION.SDK_INT >= 28) {
-                outlineAmbientShadowColor = 0x66000000
-                outlineSpotShadowColor = 0x66000000
-            }
+            addView(compose, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         }
         val mascotWrap = FrameLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(px(176), px(176)).apply {
@@ -279,6 +263,7 @@ object ShieldOverlay {
         val manager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         return runCatching {
             manager.addView(root, params)
+            watchDetach(root, onCoverLost)
             Log.i(TAG, "shown $packageName")
             root
         }.onFailure { error ->
@@ -295,8 +280,9 @@ object ShieldOverlay {
         onAsk: () -> Unit,
         onNah: () -> Unit,
         onUnlock: (Int) -> Unit,
+        onCoverLost: () -> Unit = {},
     ): View? {
-        if (ask == null || !RotRunGraph.ready()) return show(context, type, packageName, label, onAsk, onNah)
+        if (ask == null || !RotRunGraph.ready()) return show(context, type, packageName, label, onAsk, onNah, onCoverLost)
         val host = OverlayHost(context)
         val compose = ComposeView(context).apply {
             setViewTreeLifecycleOwner(host)
@@ -329,6 +315,7 @@ object ShieldOverlay {
         return runCatching {
             manager.addView(host, params(type))
             host.requestApplyInsets()
+            watchDetach(host, onCoverLost)
             Log.i(TAG, "chat $packageName")
             host
         }.onFailure { error ->
@@ -339,9 +326,27 @@ object ShieldOverlay {
 
     fun hide(context: Context, view: View?) {
         if (view == null) return
-        (view as? OverlayHost)?.destroy()
+        view.tag = "removing"
+        destroyHosts(view)
         val manager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         runCatching { manager.removeView(view) }
+    }
+
+    private fun watchDetach(view: View, onCoverLost: () -> Unit) {
+        view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) {
+                if (v.tag == "removing") return
+                onCoverLost()
+            }
+        })
+    }
+
+    private fun destroyHosts(view: View?) {
+        if (view is OverlayHost) view.destroy()
+        if (view is android.view.ViewGroup) {
+            for (index in 0 until view.childCount) destroyHosts(view.getChildAt(index))
+        }
     }
 
     private fun params(type: Int): WindowManager.LayoutParams = WindowManager.LayoutParams(

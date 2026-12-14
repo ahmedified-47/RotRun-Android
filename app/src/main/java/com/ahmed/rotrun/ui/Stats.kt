@@ -197,7 +197,7 @@ private fun FocusStory(weekLabel: String, healthLabel: String, yearLabel: String
         StoryText("focus time this week,", fill = true)
         StoryLine {
             StoryText("regaining")
-            StoryChip(healthLabel) { Image(painterResource(R.drawable.rot_mascot), contentDescription = "Rot", modifier = Modifier.size(16.dp)) }
+            StoryChip(healthLabel) { CartoonBrain(BrainStyle.Meadow, Modifier.size(16.dp), animated = false) }
         }
         StoryText("of your brain health.", fill = true)
         StoryText("With this average, you're on", fill = true)
@@ -278,12 +278,15 @@ private fun ColumnScope.LeaderboardBody(
     var friendNote by remember { mutableStateOf<String?>(null) }
     var inviteDraft by remember { mutableStateOf("") }
     var friendTarget by remember { mutableStateOf<RankedXp?>(null) }
+    val friendLoads = remember { java.util.concurrent.atomic.AtomicInteger(0) }
     fun reloadFriends() {
+        val ticket = friendLoads.incrementAndGet()
         CoroutineScope(Dispatchers.IO).launch {
             val yours = repo.shownDailyXp()
             val loaded = repo.backend.loadFriendGraph()
             if (loaded != null) repo.backend.rememberFriendCameo(loaded, yours)
             withContext(Dispatchers.Main) {
+                if (ticket != friendLoads.get()) return@withContext
                 if (loaded != null) {
                     graph = loaded
                 } else if (friendNote.isNullOrBlank()) {
@@ -291,6 +294,11 @@ private fun ColumnScope.LeaderboardBody(
                 }
             }
         }
+    }
+    fun dropRequest(id: String) {
+        friendLoads.incrementAndGet()
+        val current = graph ?: return
+        graph = current.copy(records = current.records.filterNot { it.id == id })
     }
     fun reload() {
         refreshing = true
@@ -306,6 +314,9 @@ private fun ColumnScope.LeaderboardBody(
     LaunchedEffect(xp, repo.backend.signedIn, day, state.askBrainCount, state.ransomDebit, state.bailoutXp) {
         reload()
         reloadFriends()
+    }
+    LaunchedEffect(scope) {
+        if (scope == BoardScope.Friends) reloadFriends()
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         reload()
@@ -368,6 +379,7 @@ private fun ColumnScope.LeaderboardBody(
                     }
                 },
                 onRespond = { id, accept ->
+                    if (!accept) dropRequest(id)
                     CoroutineScope(Dispatchers.IO).launch {
                         val message = repo.backend.setFriendStatus(id, if (accept) "accepted" else "declined")
                         withContext(Dispatchers.Main) { friendNote = message }
@@ -410,9 +422,10 @@ private fun ColumnScope.LeaderboardBody(
             ),
             onAdd = {
                 val id = row.userId
+                val records = graph?.records.orEmpty()
                 friendTarget = null
                 CoroutineScope(Dispatchers.IO).launch {
-                    val message = repo.backend.requestFriend(id, graph?.records.orEmpty())
+                    val message = repo.backend.requestFriend(id, records)
                     withContext(Dispatchers.Main) { friendNote = message }
                     reloadFriends()
                 }
@@ -440,6 +453,7 @@ private fun ColumnScope.LeaderboardBody(
                 )
                 friendTarget = null
                 if (record != null) {
+                    dropRequest(record.id)
                     CoroutineScope(Dispatchers.IO).launch {
                         val message = repo.backend.setFriendStatus(record.id, "declined")
                         withContext(Dispatchers.Main) { friendNote = message }
@@ -607,7 +621,7 @@ private fun FriendInviteBar(
     onRespond: (String, Boolean) -> Unit,
 ) {
     val me = graph?.yourUserId.orEmpty()
-    val incoming = graph?.records.orEmpty().filter { it.status == "pending" && it.addresseeId.equals(me, ignoreCase = true) }
+    val incoming = com.ahmed.rotrun.logic.FriendCameoPick.incomingPending(me, graph?.records.orEmpty())
     Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("Your code", color = BoardMuted, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
         Text(code ?: "——", color = BoardInk, fontWeight = FontWeight.Black, fontSize = 22.sp)

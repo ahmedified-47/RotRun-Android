@@ -149,6 +149,44 @@ object FriendCameoPick {
         }
     }
 
+    /**
+     * A declined or deleted request is not pending for either person.
+     * Only a row whose status is exactly pending, sent by [me], is the waiting state.
+     */
+    fun showsPending(me: String, other: String, records: List<FriendshipRecord>): Boolean =
+        actionState(me, other, records) == FriendActionState.Pending
+
+    /** Incoming banner rows. Declined, accepted, and the requests you sent are left out. */
+    fun incomingPending(me: String, records: List<FriendshipRecord>): List<FriendshipRecord> =
+        records.filter { record ->
+            record.status == "pending" && record.addresseeId.equals(me, ignoreCase = true)
+        }
+
+    /**
+     * An accepted friend with no daily_xp row today is still a cameo.
+     * Today's row supplies XP. A missing row is 0 XP and a known name, not a skip.
+     */
+    fun keepAccepted(
+        me: String,
+        acceptedIds: Collection<String>,
+        today: List<Candidate>,
+        names: Map<String, String> = emptyMap(),
+        avatars: Map<String, String?> = emptyMap(),
+    ): List<Candidate> {
+        val mine = canonical(me)
+        val byId = today.associateBy { canonical(it.userId) }
+        return acceptedIds.mapNotNull { raw ->
+            val id = canonical(raw)
+            if (id.isEmpty() || id == mine) return@mapNotNull null
+            byId[id] ?: Candidate(
+                userId = raw,
+                name = names[id]?.takeIf { it.isNotBlank() } ?: "Friend",
+                xp = 0,
+                avatarUrl = avatars[id],
+            )
+        }
+    }
+
     fun httpsAvatar(raw: String?): String? {
         val trimmed = raw?.trim().orEmpty()
         if (!trimmed.startsWith("https://", ignoreCase = true)) return null

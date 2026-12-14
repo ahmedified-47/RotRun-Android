@@ -823,7 +823,12 @@ private fun BrainCall(friend: String?, onDecline: () -> Unit, onUnlock: (Int) ->
     var accepted by remember { mutableStateOf(false) }
     var incomingHandled by remember { mutableStateOf(false) }
     var granted by remember { mutableStateOf(context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    val openSettings = {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            .setData(android.net.Uri.fromParts("package", context.packageName, null))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
+    }
     var step by remember { mutableIntStateOf(1) }
     IncomingRing(active = !accepted)
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -845,7 +850,7 @@ private fun BrainCall(friend: String?, onDecline: () -> Unit, onUnlock: (Int) ->
                 Appear(0.08f) { Text("Wants a mirror match", color = Color.White, fontSize = 18.sp, modifier = Modifier.padding(top = 8.dp)) }
                 if (!granted) {
                     Appear(0.16f) { Text("Camera access is off — the match still works.", color = Color.White.copy(alpha = 0.85f), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp)) }
-                    Appear(0.22f) { Text("Allow camera", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp).clickable { ask.launch(Manifest.permission.CAMERA) }) }
+                    Appear(0.22f) { Text("Open Settings", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp).clickable { openSettings() }) }
                 }
             } else {
                 Text("YOU", color = Color.White, fontWeight = FontWeight.Black)
@@ -921,7 +926,10 @@ private fun MirrorPreview(modifier: Modifier) {
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
-            val view = androidx.camera.view.PreviewView(ctx)
+            val view = androidx.camera.view.PreviewView(ctx).apply {
+                implementationMode = androidx.camera.view.PreviewView.ImplementationMode.COMPATIBLE
+                scaleType = androidx.camera.view.PreviewView.ScaleType.FILL_CENTER
+            }
             val future = androidx.camera.lifecycle.ProcessCameraProvider.getInstance(ctx)
             future.addListener({
                 val provider = future.get()
@@ -983,6 +991,16 @@ private fun CameoConfirm(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 8.dp),
             )
+            Text(
+                "Opening $appName anyway?",
+                color = Color.White.copy(alpha = 0.9f),
+                fontFamily = Nunito,
+                fontWeight = FontWeight.Medium,
+                fontSize = 16.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+            CartoonBrain(BrainStyle.Watch, Modifier.padding(top = 12.dp).size(168.dp), animated = false)
             if (confirmBeforeOpen) {
                 Text(
                     CameoOffer.confirmQuestion,
@@ -995,11 +1013,11 @@ private fun CameoConfirm(
                 )
             }
             Spacer(Modifier.heightIn(min = 32.dp).weight(1f))
-            MeadowButton("Open the app", filled = true) {
+            MeadowButton(if (confirmBeforeOpen) "Open the app" else "Continue", filled = true) {
                 if (pendingMinutes != null) onUnlock(pendingMinutes) else opened = true
             }
             Spacer(Modifier.height(12.dp))
-            MeadowButton("Don't open", filled = false) {
+            MeadowButton(if (confirmBeforeOpen) "Don't open" else "Walk away", filled = false) {
                 if (confirmBeforeOpen) repo.recordWalkAwayBailout()
                 onDismiss()
             }

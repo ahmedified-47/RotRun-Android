@@ -421,9 +421,13 @@ class AskLaunchPolicyTest {
         val own = "com.ahmed.rotrun"
         val safety = setOf(own, "com.oppo.launcher", "com.android.systemui")
         val calendar = "com.coloros.calendar"
-        assertTrue(ShieldExit.suppress(calendar, calendar))
+        assertFalse(ShieldExit.suppress(calendar, calendar))
         assertTrue(ShieldExit.suppress(calendar, null))
         assertFalse(ShieldExit.suppress(null, calendar))
+        assertFalse(ShieldExit.grantsUnlock(approved = false))
+        assertTrue(ShieldExit.grantsUnlock(approved = true))
+        assertTrue(ShieldExit.coverAgain(appInFront = true, approved = false))
+        assertFalse(ShieldExit.coverAgain(appInFront = true, approved = true))
         assertFalse(ShieldExit.finishedLeaving(calendar, calendar, own, safety))
         assertFalse(ShieldExit.finishedLeaving(calendar, own, own, safety))
         assertFalse(ShieldExit.finishedLeaving(calendar, "com.android.systemui", own, safety))

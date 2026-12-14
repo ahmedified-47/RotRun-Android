@@ -148,7 +148,7 @@ object Melt {
 }
 
 enum class BrainStyle {
-    Meadow, Sad, Pleading, Spa, Meditating, Reading, Flower, Robe, Mug, Watch, Sleeping, Newspaper,
+    Meadow, Sad, Pleading, Spa, Meditating, Reading, Flower, Robe, Mug, Watch, Sleeping, Newspaper, SleepCap,
 }
 
 data class ScenePalette(

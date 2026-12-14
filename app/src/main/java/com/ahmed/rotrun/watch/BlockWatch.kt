@@ -207,6 +207,7 @@ class BlockWatchService : Service() {
                     ask = if (wantChat) ask else null,
                     onAsk = { openAsk(target, label) },
                     onNah = { walkAway(target) },
+                    onCoverLost = { handler.post { coverLost() } },
                     onUnlock = { minutes ->
                         declinedPackage = null
                         if (!repo.grantUnlock(minutes)) {
@@ -265,6 +266,7 @@ class BlockWatchService : Service() {
             ask = if (wantChat) ask else null,
             onAsk = { openAsk(reading, label) },
             onNah = { walkAway(reading) },
+            onCoverLost = { handler.post { coverLost() } },
             onUnlock = { minutes ->
                 declinedPackage = null
                 if (!repo.grantUnlock(minutes)) {
@@ -298,6 +300,15 @@ class BlockWatchService : Service() {
         if (!RotRunGraph.ready()) return
         RotRunGraph.repo.requestAskIntervention(packageName, label)
         shownFor = null
+        checkForeground()
+    }
+
+    private fun coverLost() {
+        overlay = null
+        shownFor = null
+        overlayShownAt = 0L
+        showingChat = false
+        if (RotRunGraph.ready()) RotRunGraph.repo.clearAskIntervention()
         checkForeground()
     }
 
@@ -337,6 +348,11 @@ class BlockWatchService : Service() {
 
         fun dismiss() {
             live?.hideOverlay()
+        }
+
+        fun recheck() {
+            val service = live ?: return
+            service.handler.post { service.checkForeground() }
         }
 
         /** Hide the fallback cover and leave the blocked app. False when this service is not running. */

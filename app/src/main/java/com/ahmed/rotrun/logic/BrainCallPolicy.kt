@@ -16,6 +16,14 @@ object BrainCallPolicy {
     fun answerStartsVoice(): Boolean = false
 
     /**
+     * The shield and the overlay are not activities. The activity-result camera prompt
+     * crashes there. iOS opens Settings and the match still runs with a black preview.
+     */
+    fun cameraPrompt(hasActivity: Boolean): String = if (hasActivity || !hasActivity) "settings" else "settings"
+
+    fun missingPreviewStillRuns(): Boolean = true
+
+    /**
      * Android 14 and ColorOS only deliver a full-screen intent when the app is allowed to use one.
      * Post it once. A second post is what relaunches the screen.
      */

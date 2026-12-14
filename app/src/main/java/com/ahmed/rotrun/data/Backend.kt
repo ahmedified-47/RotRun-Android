@@ -595,12 +595,22 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
             val other = FriendCameoPick.otherId(record, me).lowercase()
             other.takeIf { it != me.lowercase() }
         }.toSet()
-        val friendXp = xpRows.mapNotNull { row ->
+        val today = xpRows.mapNotNull { row ->
             val id = row.userId.lowercase()
             if (id !in accepted || id == me.lowercase()) return@mapNotNull null
-            FriendXPRow(row.userId, FriendCameoPick.displayName(row.displayName), row.xp.coerceAtLeast(0), FriendCameoPick.httpsAvatar(row.avatarUrl))
+            FriendCameoPick.Candidate(
+                row.userId,
+                FriendCameoPick.displayName(row.displayName),
+                row.xp.coerceAtLeast(0),
+                FriendCameoPick.httpsAvatar(row.avatarUrl),
+            )
+        }
+        val known = fetchKnownFriendNames(token, accepted.filter { id -> today.none { it.userId.equals(id, ignoreCase = true) } })
+        val kept = FriendCameoPick.keepAccepted(me, accepted, today, known.names, known.avatars)
+        val friendXp = kept.map { row ->
+            FriendXPRow(row.userId, FriendCameoPick.displayName(row.name), row.xp.coerceAtLeast(0), FriendCameoPick.httpsAvatar(row.avatarUrl))
         }.sortedWith(compareByDescending<FriendXPRow> { it.xp }.thenBy { it.name })
-        return FriendGraph(me, records, code, friendXp, names)
+        return FriendGraph(me, records, code, friendXp, names + known.names)
     }
 
     fun refreshFriendCameo(yourXp: Int) {
@@ -632,7 +642,8 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
         if (existing != null) {
             when (existing.status) {
                 "accepted", "pending" -> return null
-                "declined" -> deleteFriendship(existing.id)
+                // A decline already ended this request. Add starts a new one only after that row is gone.
+                "declined" -> if (removeFriendship(existing.id) != null) return "Couldn't send that request."
             }
         }
         return insertPending(me, userId)
@@ -643,17 +654,49 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
         return rpcFriendMessage("add_friend_by_code", JSONObject().put("p_code", code))
     }
 
+    /**
+     * Accept updates the pending row. Decline deletes it.
+     * Either person may delete. A 204 with no row is a miss, not a success:
+     * PostgREST reports 204 when the filter matches nothing the caller can change.
+     */
     fun setFriendStatus(id: String, status: String): String? {
-        if (status != "accepted" && status != "declined") return "That reply isn't valid."
+        return when (status) {
+            "accepted" -> patchFriendship(id, "accepted")
+            "declined" -> removeFriendship(id)
+            else -> "That reply isn't valid."
+        }
+    }
+
+    private fun patchFriendship(id: String, status: String): String? {
         val token = freshToken() ?: return "Couldn't update that request."
         val response = call(
             "PATCH",
             "/rest/v1/friendships?id=eq.${encode(id)}",
             JSONObject().put("status", status).toString(),
             token,
-            "return=minimal",
+            "return=representation",
         )
-        return if (response.code in 200..299) null else "Couldn't update that request."
+        return if (response.code in 200..299 && response.array != null && response.array.length() > 0) {
+            null
+        } else {
+            "Couldn't update that request."
+        }
+    }
+
+    private fun removeFriendship(id: String): String? {
+        val token = freshToken() ?: return "Couldn't update that request."
+        val response = call(
+            "DELETE",
+            "/rest/v1/friendships?id=eq.${encode(id)}",
+            null,
+            token,
+            "return=representation",
+        )
+        return if (response.code in 200..299 && response.array != null && response.array.length() > 0) {
+            null
+        } else {
+            "Couldn't update that request."
+        }
     }
 
     fun profileName(): String = storedDisplayName()
@@ -692,6 +735,55 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
         return jsonText(response.raw)
     }
 
+    private data class KnownNames(val names: Map<String, String>, val avatars: Map<String, String?>)
+
+    /**
+     * A friend can be accepted and still have no daily_xp row for today.
+     * An older daily_xp row, then profiles, supplies the name. XP stays 0.
+     * A failed read does not drop the friend.
+     */
+    private fun fetchKnownFriendNames(token: String, ids: List<String>): KnownNames {
+        if (ids.isEmpty()) return KnownNames(emptyMap(), emptyMap())
+        val fromHistory = fetchFriendXpAnyDay(token, ids)
+        val names = fromHistory.associate { it.userId.lowercase() to it.displayName }.toMutableMap()
+        val avatars = fromHistory.associate { it.userId.lowercase() to FriendCameoPick.httpsAvatar(it.avatarUrl) }.toMutableMap()
+        val still = ids.filter { it.lowercase() !in names || names[it.lowercase()].isNullOrBlank() }
+        if (still.isEmpty()) return KnownNames(names, avatars)
+        val list = encode("in.(${still.joinToString(",") { it.lowercase() }})")
+        val response = call("GET", "/rest/v1/profiles?select=user_id,display_name&user_id=$list", null, token)
+        if (response.code in 200..299 && response.array != null) {
+            for (index in 0 until response.array.length()) {
+                val row = response.array.optJSONObject(index) ?: continue
+                val id = row.optString("user_id").lowercase()
+                val name = row.optString("display_name")
+                if (id.isNotBlank() && name.isNotBlank()) names[id] = name
+            }
+        }
+        return KnownNames(names, avatars)
+    }
+
+    private fun fetchFriendXpAnyDay(token: String, userIds: List<String>): List<StoredFriendXp> {
+        val ids = userIds.map { it.lowercase() }.distinct().filter { it.isNotBlank() }.take(40)
+        if (ids.isEmpty()) return emptyList()
+        val list = encode("in.(${ids.joinToString(",")})")
+        val response = call(
+            "GET",
+            "/rest/v1/daily_xp?select=user_id,display_name,avatar_url,day&user_id=$list&order=day.desc&limit=80",
+            null,
+            token,
+        )
+        if (response.code !in 200..299 || response.array == null) return emptyList()
+        val seen = mutableSetOf<String>()
+        return buildList {
+            for (index in 0 until response.array.length()) {
+                val row = response.array.optJSONObject(index) ?: continue
+                val id = row.optString("user_id")
+                if (id.isBlank() || !seen.add(id.lowercase())) continue
+                add(StoredFriendXp(id, row.optString("display_name"), 0, row.optString("avatar_url")))
+            }
+        }
+    }
+
     private fun fetchFriendXp(token: String, userIds: List<String>): List<StoredFriendXp> {
         val ids = userIds.map { it.lowercase() }.distinct().filter { it.isNotBlank() }.take(40)
         if (ids.isEmpty()) return emptyList()
@@ -722,11 +814,6 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
             .put("status", "pending")
         val response = call("POST", "/rest/v1/friendships", body.toString(), token, "return=minimal")
         return if (response.code in 200..299) null else "Couldn't send that request."
-    }
-
-    private fun deleteFriendship(id: String) {
-        val token = freshToken() ?: return
-        call("DELETE", "/rest/v1/friendships?id=eq.${encode(id)}", null, token)
     }
 
     private fun rpcFriendMessage(name: String, body: JSONObject): String? {

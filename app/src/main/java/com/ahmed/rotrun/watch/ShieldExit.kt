@@ -6,10 +6,23 @@ package com.ahmed.rotrun.watch
  * so the next poll cannot paint the same cover over it.
  */
 object ShieldExit {
+    /**
+     * A decline is not an unlock. While the blocked app is in front the cover stays up,
+     * including the moment after Back, Home, recents, or a swipe that removed the window.
+     * A blank foreground is the only case that stays quiet, so the home transition does not
+     * paint a second cover before we know which app is there.
+     */
     fun suppress(declinedPackage: String?, foreground: String?): Boolean {
         if (declinedPackage.isNullOrBlank()) return false
-        return foreground.isNullOrBlank() || foreground == declinedPackage
+        if (foreground == declinedPackage) return false
+        return foreground.isNullOrBlank()
     }
+
+    /** Only the explicit duration choice unlocks. Losing the screen does not. */
+    fun grantsUnlock(approved: Boolean): Boolean = approved
+
+    /** The blocked app in front is covered again unless that unlock was approved. */
+    fun coverAgain(appInFront: Boolean, approved: Boolean): Boolean = appInFront && !approved
 
     /**
      * Home, the launcher, or a different real app means the walk-away finished.

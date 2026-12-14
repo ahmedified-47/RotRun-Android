@@ -13,6 +13,9 @@ class BrainCallPolicyTest {
         assertFalse(BrainCallPolicy.isCall("standard"))
         assertEquals("dismiss", BrainCallPolicy.afterDecline())
         assertFalse(BrainCallPolicy.answerStartsVoice())
+        assertEquals("settings", BrainCallPolicy.cameraPrompt(hasActivity = false))
+        assertEquals("settings", BrainCallPolicy.cameraPrompt(hasActivity = true))
+        assertTrue(BrainCallPolicy.missingPreviewStillRuns())
     }
 
     @Test
