@@ -15,9 +15,9 @@ fun buildConfigString(name: String): String {
     return "\"" + raw.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 }
 
-// Paywall code stays in the app. Closed testing leaves it off.
-// A launch build turns it on with -Protrun.showPaywall=true,
-// or rotrun.showPaywall=true in gradle.properties or local.properties.
+// Paywall code stays in the app. This build turns it on with
+// rotrun.showPaywall=true in gradle.properties, or -Protrun.showPaywall=true.
+// local.properties is only the fallback when that property is unset.
 val showPaywall = (project.findProperty("rotrun.showPaywall") as String?)?.toBooleanStrictOrNull()
     ?: localProperties.getProperty("rotrun.showPaywall")?.toBooleanStrictOrNull()
     ?: false
@@ -66,7 +66,7 @@ android {
             if (keystorePropertiesFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
             }
-            // SHOW_PAYWALL is the defaultConfig value. An unset rotrun.showPaywall stays false.
+            // SHOW_PAYWALL is the defaultConfig value from rotrun.showPaywall.
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

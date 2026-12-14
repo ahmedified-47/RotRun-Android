@@ -21,7 +21,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.mutableStateOf
 import androidx.annotation.DrawableRes
 import com.ahmed.rotrun.R
 import kotlin.math.sin
@@ -41,32 +40,24 @@ fun RotPose(@DrawableRes pose: Int, modifier: Modifier = Modifier, animated: Boo
 }
 
 @Composable
-fun CartoonBrain(style: BrainStyle, modifier: Modifier = Modifier, animated: Boolean = true) {
+fun CartoonBrain(
+    @Suppress("UNUSED_PARAMETER") style: BrainStyle,
+    modifier: Modifier = Modifier,
+    animated: Boolean = true,
+) {
     val density = LocalDensity.current
     var heightPx by remember { mutableIntStateOf(0) }
     val tall = with(density) { heightPx.toDp() } >= 96.dp
-    val canBlink = style != BrainStyle.Sleeping && style != BrainStyle.Meditating && style != BrainStyle.Spa && style != BrainStyle.Robe
-    var blink by remember { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(style, animated, tall, canBlink) {
-        blink = false
-        if (!animated || !tall || !canBlink) return@LaunchedEffect
-        while (true) {
-            delay((2800L..4600L).random())
-            blink = true
-            delay(120)
-            blink = false
-        }
-    }
     val breath = rememberPulse(1.026f, 2400, animated && tall)
-    Canvas(
-        modifier.onSizeChanged { heightPx = it.height }.graphicsLayer {
+    Image(
+        painter = painterResource(R.drawable.rot_brain_character),
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier = modifier.onSizeChanged { heightPx = it.height }.graphicsLayer {
             scaleY = breath
             transformOrigin = TransformOrigin(0.5f, 1f)
         },
-    ) {
-        val shadow = with(density) { size.minDimension.toDp() } >= 110.dp
-        drawIosMascot(style, showShadow = shadow, blink = blink)
-    }
+    )
 }
 
 /** Rank canvas. Frame at most every 0.08s. Reduce Motion is not checked, matching iOS. */
