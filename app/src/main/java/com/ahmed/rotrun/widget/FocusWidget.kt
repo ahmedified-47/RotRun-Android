@@ -124,7 +124,7 @@ private fun IdleMedium(context: Context, white: TextStyle) {
             Row(GlanceModifier.fillMaxWidth()) {
                 listOf(15, 30, 45, 60).forEachIndexed { index, minutes ->
                     if (index > 0) Spacer(GlanceModifier.width(8.dp))
-                    DurationButton(context, minutes, 15, 9, GlanceModifier.defaultWeight())
+                    DurationButton(context, minutes, 15, 4, GlanceModifier.defaultWeight())
                 }
             }
         }
@@ -172,7 +172,7 @@ private fun DurationButton(context: Context, minutes: Int, font: Int, vertical: 
             textAlign = TextAlign.Center,
         ),
         modifier = modifier
-            .height(if (font >= 15) 40.dp else 36.dp)
+            .height(if (font >= 15) 34.dp else 36.dp)
             .background(ImageProvider(R.drawable.widget_chip))
             .padding(vertical = vertical.dp)
             .clickable(actionStartActivity(focusIntent(context, minutes))),
