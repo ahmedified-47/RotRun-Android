@@ -61,8 +61,7 @@ object BlockRules {
 
     /**
      * Every package still stored on this blocker.
-     * The free-tier cap applies when the list is saved, and that save tells the user.
-     * It must not drop a package that is still on the list the user can see.
+     * The free-tier cap trims the saved lists first, so what is stored is what is enforced.
      * An empty blocker uses the app list it points at. Apps stashed on other modes are not active.
      */
     fun enforcedPackages(activeApps: List<String>, linkedList: List<String>): Set<String> {
@@ -87,5 +86,37 @@ object BlockRules {
     ): Boolean {
         if (!paywall || premium) return false
         return ((existing + proposed) - excluded).size > FREE_APP_LIMIT
+    }
+
+    /**
+     * Packages this save may keep. Apps already stored on other blockers or lists use up
+     * the one free slot. [replacing] is the selection being edited, including a mirrored
+     * copy on the brick list, so swapping that one app does not count as a second app.
+     * Excluded apps never count. Premium is unlimited.
+     * The second value is true when the proposed set had to be cut.
+     */
+    fun cappedSelection(
+        storedElsewhere: List<String>,
+        proposed: List<String>,
+        excluded: Set<String>,
+        premium: Boolean,
+        paywall: Boolean,
+        replacing: List<String> = emptyList(),
+    ): Pair<List<String>, Boolean> {
+        val proposedUnique = proposed.filter { it.isNotBlank() }.distinct()
+        if (!paywall || premium) return proposedUnique to false
+        val replaced = replacing.filter { it.isNotBlank() }.toSet()
+        val taken = storedElsewhere.filter { it.isNotBlank() && it !in excluded && it !in replaced }.distinct()
+        val room = (FREE_APP_LIMIT - taken.size).coerceAtLeast(0)
+        val counting = proposedUnique.filter { it !in excluded && it !in taken }
+        val keptCounting = counting.take(room).toSet()
+        val kept = proposedUnique.filter { it in excluded || it in taken || it in keptCounting }
+        return kept to (kept.size != proposedUnique.size)
+    }
+
+    /** Null means keep every stored package. Otherwise only this set may stay blocked. */
+    fun freeKeepSet(ordered: List<String>, excluded: Set<String>, premium: Boolean, paywall: Boolean): Set<String>? {
+        if (!paywall || premium) return null
+        return freeAllowed(ordered.filter { it !in excluded }, premium = false, paywall = true)
     }
 }

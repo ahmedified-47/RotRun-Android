@@ -176,6 +176,7 @@ fun AppPickerDialog(
         val result = PickerSelection.toggle(chosen, packageName, exceedsCap)
         chosen = result.chosen
         capped = result.capped
+        if (result.capped) onUpgrade()
     }
     Dialog(
         onDismissRequest = onDismiss,

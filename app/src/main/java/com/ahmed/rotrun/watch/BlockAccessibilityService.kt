@@ -23,16 +23,21 @@ class BlockAccessibilityService : AccessibilityService() {
     private var declinedPackage: String? = null
     private val poll = object : Runnable {
         override fun run() {
-            noteArming()
-            if (!adding && !AskLaunchPolicy.leaveOverlayUp(AskBrainLaunch.launching)) {
-                if (!AskLaunchPolicy.showShield(ShieldSession.chatPackage() != null)) {
-                    hide()
-                } else if (RotRunGraph.ready()) {
-                    val reading = UsageReader.foregroundResume(this@BlockAccessibilityService)
-                    route(reading?.packageName, reading?.packageName, reading?.atMillis ?: 0L, windowStateChanged = false)
+            try {
+                noteArming()
+                if (!adding && !AskLaunchPolicy.leaveOverlayUp(AskBrainLaunch.launching)) {
+                    if (!AskLaunchPolicy.showShield(ShieldSession.chatPackage() != null)) {
+                        hide()
+                    } else if (RotRunGraph.ready()) {
+                        val reading = UsageReader.foregroundResume(this@BlockAccessibilityService)
+                        route(reading?.packageName, reading?.packageName, reading?.atMillis ?: 0L, windowStateChanged = false)
+                    }
                 }
+            } catch (error: Exception) {
+                android.util.Log.e(ShieldOverlay.TAG, "block poll failed", error)
+            } finally {
+                handler.postDelayed(this, 1_000)
             }
-            handler.postDelayed(this, 1_000)
         }
     }
 
@@ -46,18 +51,22 @@ class BlockAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (adding) return
-        val stateChanged = event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-        val windowsChanged = event?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
-        if (!stateChanged && !windowsChanged) return
-        if (AskLaunchPolicy.leaveOverlayUp(AskBrainLaunch.launching)) return
-        if (!AskLaunchPolicy.showShield(ShieldSession.chatPackage() != null)) {
-            hide()
-            return
+        try {
+            if (adding) return
+            val stateChanged = event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+            val windowsChanged = event?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
+            if (!stateChanged && !windowsChanged) return
+            if (AskLaunchPolicy.leaveOverlayUp(AskBrainLaunch.launching)) return
+            if (!AskLaunchPolicy.showShield(ShieldSession.chatPackage() != null)) {
+                hide()
+                return
+            }
+            val reported = event?.packageName?.toString()?.takeIf { it.isNotBlank() }
+            val reading = if (RotRunGraph.ready()) UsageReader.foregroundResume(this) else null
+            route(reported, reading?.packageName, reading?.atMillis ?: 0L, windowStateChanged = stateChanged)
+        } catch (error: Exception) {
+            android.util.Log.e(ShieldOverlay.TAG, "block event failed", error)
         }
-        val reported = event?.packageName?.toString()?.takeIf { it.isNotBlank() }
-        val reading = if (RotRunGraph.ready()) UsageReader.foregroundResume(this) else null
-        route(reported, reading?.packageName, reading?.atMillis ?: 0L, windowStateChanged = stateChanged)
     }
 
     /**

@@ -225,6 +225,17 @@ fun BlockScreen(state: SavedState, installed: List<TrackedApp>, repo: RotRunRepo
                 saved
             },
             onDelete = { confirmDelete = it },
+            exceedsCap = { proposed ->
+                repo.wouldExceedFreeCap(
+                    proposed,
+                    exceptBlocker = draft.id,
+                    exceptList = draft.appListId.takeIf { draft.id == "brick" },
+                )
+            },
+            onFreeLimit = {
+                repo.toast(com.ahmed.rotrun.logic.BlockRules.FREE_LIMIT_MESSAGE)
+                repo.requestPaywall()
+            },
         )
     }
     editingList?.let { list ->
@@ -232,6 +243,14 @@ fun BlockScreen(state: SavedState, installed: List<TrackedApp>, repo: RotRunRepo
             list,
             installed,
             onDismiss = { editingList = null },
+            exceedsCap = { proposed ->
+                val linked = state.blockers.firstOrNull { it.appListId == list.id }?.id
+                repo.wouldExceedFreeCap(proposed, exceptBlocker = linked, exceptList = list.id)
+            },
+            onFreeLimit = {
+                repo.toast(com.ahmed.rotrun.logic.BlockRules.FREE_LIMIT_MESSAGE)
+                repo.requestPaywall()
+            },
         ) { list ->
             val saved = repo.saveList(list)
             if (saved) editingList = null
@@ -318,6 +337,8 @@ private fun BlockerEditor(
     onDismiss: () -> Unit,
     onSave: (Blocker) -> Boolean,
     onDelete: (Blocker) -> Unit,
+    exceedsCap: (Set<String>) -> Boolean,
+    onFreeLimit: () -> Unit,
 ) {
     var draft by remember(initial.id) { mutableStateOf(initial) }
     var picking by remember { mutableStateOf(false) }
@@ -477,6 +498,11 @@ private fun BlockerEditor(
                 draft = next
                 if (onSave(next)) picking = false
             },
+            exceedsCap = exceedsCap,
+            onUpgrade = {
+                picking = false
+                onFreeLimit()
+            },
         )
     }
 }
@@ -486,6 +512,8 @@ private fun ListEditor(
     initial: AppList,
     installed: List<TrackedApp>,
     onDismiss: () -> Unit,
+    exceedsCap: (Set<String>) -> Boolean,
+    onFreeLimit: () -> Unit,
     onSave: (AppList) -> Boolean,
 ) {
     var draft by remember(initial.id) { mutableStateOf(initial) }
@@ -537,6 +565,11 @@ private fun ListEditor(
                 val next = draft.copy(apps = chosen)
                 draft = next
                 if (onSave(next)) picking = false
+            },
+            exceedsCap = exceedsCap,
+            onUpgrade = {
+                picking = false
+                onFreeLimit()
             },
         )
     }

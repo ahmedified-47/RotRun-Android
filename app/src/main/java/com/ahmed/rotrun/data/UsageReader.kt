@@ -35,15 +35,21 @@ object UsageReader {
 
     /**
      * ColorOS often leaves the AppOps mode at ignored or default after the user turns
-     * Usage Access on. A non-empty usage query is the grant that actually returns numbers.
+     * Usage Access on. A successful events query is that grant. Rows for this app alone
+     * are not: the platform returns those without Usage Access, and the events query
+     * then throws SecurityException on the block watcher.
      */
     private fun usageProbe(context: Context): Boolean {
         val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return false
         val end = System.currentTimeMillis()
-        val start = end - 24 * 60 * 60_000L
-        return runCatching {
-            manager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, end).orEmpty().isNotEmpty()
-        }.getOrDefault(false)
+        val eventsOk = quietUsage { manager.queryEvents(end - 60_000L, end) != null } == true
+        if (eventsOk) return true
+        val packages = quietUsage {
+            manager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, end - 24 * 60 * 60_000L, end)
+                .orEmpty()
+                .map { it.packageName }
+        }.orEmpty()
+        return usageProbeGranted(context.packageName, packages, eventsQuerySucceeded = false)
     }
 
     fun read(context: Context, state: SavedState): UsageSnapshot {
@@ -143,21 +149,27 @@ object UsageReader {
     /** Last resume and when it happened. Callers compare that time with the shield. */
     fun foregroundResume(context: Context): ForegroundResume? {
         if (!hasAccess(context)) return null
+        return quietUsage { readForeground(context) }
+    }
+
+    private fun readForeground(context: Context): ForegroundResume? {
         val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return null
         val end = System.currentTimeMillis()
-        val events = manager.queryEvents(end - 6 * 60 * 60_000L, end)
+        val events = quietUsage { manager.queryEvents(end - 6 * 60 * 60_000L, end) }
         val event = UsageEvents.Event()
         var latest: String? = null
         var latestTime = 0L
-        while (events.hasNextEvent()) {
-            events.getNextEvent(event)
-            if (foregroundMark(event.eventType) == true && event.timeStamp >= latestTime && !event.packageName.isNullOrBlank()) {
-                latestTime = event.timeStamp
-                latest = event.packageName
+        if (events != null) {
+            while (events.hasNextEvent()) {
+                events.getNextEvent(event)
+                if (foregroundMark(event.eventType) == true && event.timeStamp >= latestTime && !event.packageName.isNullOrBlank()) {
+                    latestTime = event.timeStamp
+                    latest = event.packageName
+                }
             }
         }
         if (latest != null) return ForegroundResume(latest, latestTime)
-        val stats = manager.queryUsageStats(UsageStatsManager.INTERVAL_BEST, end - 60 * 60_000L, end).orEmpty()
+        val stats = quietUsage { manager.queryUsageStats(UsageStatsManager.INTERVAL_BEST, end - 60 * 60_000L, end) }.orEmpty()
         val stat = stats.filter { it.lastTimeUsed > 0L && it.packageName.isNotBlank() }.maxByOrNull { it.lastTimeUsed }
         return stat?.let { ForegroundResume(it.packageName, it.lastTimeUsed) }
     }
@@ -239,6 +251,10 @@ object UsageReader {
 
     fun todaySeconds(context: Context, packageName: String): Long {
         if (!hasAccess(context)) return 0L
+        return quietUsage { readTodaySeconds(context, packageName) } ?: 0L
+    }
+
+    private fun readTodaySeconds(context: Context, packageName: String): Long {
         val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return 0L
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now()
@@ -268,7 +284,7 @@ object UsageReader {
         days: MutableSet<LocalDate>,
         today: LocalDate,
     ) {
-        val events = manager.queryEvents(start, end)
+        val events = quietUsage { manager.queryEvents(start, end) } ?: return
         val event = UsageEvents.Event()
         val open = HashMap<String, Long>()
         while (events.hasNextEvent()) {
@@ -311,7 +327,7 @@ object UsageReader {
     }
 
     private fun countPickups(manager: UsageStatsManager, start: Long, end: Long, own: String): Int {
-        val events = manager.queryEvents(start, end)
+        val events = quietUsage { manager.queryEvents(start, end) } ?: return 0
         val event = UsageEvents.Event()
         var keyguard = 0
         var interactive = 0
@@ -418,11 +434,27 @@ internal fun foregroundSeconds(marks: List<ForegroundMark>, windowStart: Long, w
 }
 
 /**
- * True when AppOps says allowed, or when a usage query already returned rows.
+ * True when AppOps says allowed, or when [usageProbeGranted] already confirmed the grant.
  * ColorOS reports ignored or default after the user grants Usage Access.
  */
 internal fun usageGranted(appOpsMode: Int, probeHasRows: Boolean): Boolean =
     appOpsMode == AppOpsManager.MODE_ALLOWED || probeHasRows
+
+/**
+ * Own-package rows come back without Usage Access. Another package, or an events
+ * query that returned instead of throwing, is the grant the block watcher can use.
+ */
+internal fun usageProbeGranted(ownPackage: String, statPackages: List<String>, eventsQuerySucceeded: Boolean): Boolean {
+    if (eventsQuerySucceeded) return true
+    return statPackages.any { it.isNotBlank() && it != ownPackage }
+}
+
+/** Usage Access denial throws. The block watcher must keep running. */
+internal inline fun <T> quietUsage(block: () -> T): T? = try {
+    block()
+} catch (_: SecurityException) {
+    null
+}
 
 /** Resume and pause, including the legacy types ColorOS still emits. */
 internal fun foregroundMark(eventType: Int): Boolean? = when (eventType) {
@@ -432,7 +464,7 @@ internal fun foregroundMark(eventType: Int): Boolean? = when (eventType) {
 }
 
 private fun eventMarks(manager: UsageStatsManager, start: Long, end: Long): List<ForegroundMark> {
-    val events = manager.queryEvents(start, end)
+    val events = quietUsage { manager.queryEvents(start, end) } ?: return emptyList()
     val event = UsageEvents.Event()
     val marks = mutableListOf<ForegroundMark>()
     while (events.hasNextEvent()) {

@@ -133,6 +133,7 @@ class RotRunRepository(context: Context) {
             var next = rollDay(current)
             next = expireFocus(next)
             next = clampRewards(next)
+            next = capStoredBlocks(next)
             next
         }
         val state = _state.value
@@ -313,21 +314,13 @@ class RotRunRepository(context: Context) {
         if (lists.isEmpty() && blockers.isEmpty()) return
         var trimmed = false
         update { current ->
-            val mergedLists = lists.ifEmpty { current.appLists }
-            val mergedBlockers = blockers.ifEmpty { current.blockers }
-            val ordered = mergedBlockers.flatMap { it.packageOrder() } + mergedLists.flatMap { list -> list.apps.map { it.packageName } }
-            val (kept, cut) = com.ahmed.rotrun.logic.BillingQuotes.keepingFirst(
-                emptyList(),
-                ordered,
-                current.proFor(backend.userId),
-                PaywallGate.shows,
+            val merged = current.copy(
+                appLists = lists.ifEmpty { current.appLists },
+                blockers = blockers.ifEmpty { current.blockers },
             )
-            trimmed = cut
-            val allow = kept.toSet()
-            current.copy(
-                appLists = mergedLists.map { list -> list.copy(apps = list.apps.filter { it.packageName in allow }) },
-                blockers = mergedBlockers.map { blocker -> blocker.copy(apps = blocker.apps.filter { it.packageName in allow }) },
-            )
+            val next = capStoredBlocks(merged)
+            trimmed = next.blockers != merged.blockers || next.appLists != merged.appLists
+            next
         }
         if (trimmed) requestPaywall()
     }
@@ -450,11 +443,14 @@ class RotRunRepository(context: Context) {
         }
         val current = _state.value
         val previous = current.blockers.firstOrNull { it.id == blocker.id }?.packageOrder().orEmpty()
-        val (kept, trimmed) = com.ahmed.rotrun.logic.BillingQuotes.keepingFirst(
-            previous,
+        val exceptList = if (blocker.id == "brick") blocker.appListId else null
+        val (kept, trimmed) = BlockRules.cappedSelection(
+            packagesOutside(current, exceptBlocker = blocker.id, exceptList = exceptList),
             blocker.packageOrder(),
+            current.excluded.map { it.packageName }.toSet(),
             current.proFor(backend.userId),
             PaywallGate.shows,
+            replacing = previous,
         )
         val allow = kept.toSet()
         val nextBlocker = blocker.copy(
@@ -493,11 +489,13 @@ class RotRunRepository(context: Context) {
     fun saveRotRunApps(apps: List<TrackedApp>) {
         val current = _state.value
         val previous = current.appLists.firstOrNull { it.id == "list.brainmelt" }?.apps?.map { it.packageName }.orEmpty()
-        val (kept, trimmed) = com.ahmed.rotrun.logic.BillingQuotes.keepingFirst(
-            previous,
+        val (kept, trimmed) = BlockRules.cappedSelection(
+            packagesOutside(current, exceptBlocker = "brick", exceptList = "list.brainmelt"),
             apps.map { it.packageName },
+            current.excluded.map { it.packageName }.toSet(),
             current.proFor(backend.userId),
             PaywallGate.shows,
+            replacing = previous,
         )
         val allow = kept.toSet()
         val chosen = apps.filter { it.packageName in allow }
@@ -516,11 +514,14 @@ class RotRunRepository(context: Context) {
     fun saveList(list: AppList): Boolean {
         val current = _state.value
         val previous = current.appLists.firstOrNull { it.id == list.id }?.apps?.map { it.packageName }.orEmpty()
-        val (kept, trimmed) = com.ahmed.rotrun.logic.BillingQuotes.keepingFirst(
-            previous,
+        val linked = current.blockers.filter { it.appListId == list.id }.map { it.id }.toSet()
+        val (kept, trimmed) = BlockRules.cappedSelection(
+            packagesOutside(current, exceptList = list.id, exceptBlockers = linked),
             list.apps.map { it.packageName },
+            current.excluded.map { it.packageName }.toSet(),
             current.proFor(backend.userId),
             PaywallGate.shows,
+            replacing = previous,
         )
         val chosen = list.copy(apps = list.apps.filter { it.packageName in kept.toSet() })
         update { saved ->
@@ -766,10 +767,13 @@ class RotRunRepository(context: Context) {
     fun rulesBlocked(packageName: String, safety: Set<String>): Boolean {
         val current = _state.value
         val excluded = current.excluded.map { it.packageName }.toSet()
+        val ordered = current.blockers.flatMap { it.packageOrder() } + current.appLists.flatMap { list -> list.apps.map { it.packageName } }
+        val keep = BlockRules.freeKeepSet(ordered, excluded, current.proFor(backend.userId), PaywallGate.shows)
         val windows = current.blockers.map { blocker ->
             val linked = current.appLists.firstOrNull { it.id == blocker.appListId }?.apps?.map { it.packageName }.orEmpty()
+            val packages = BlockRules.enforcedPackages(blocker.apps.map { it.packageName }, linked)
             BlockRules.Window(
-                packages = BlockRules.enforcedPackages(blocker.apps.map { it.packageName }, linked),
+                packages = if (keep == null) packages else packages.filter { it in keep }.toSet(),
                 mode = blocker.mode,
                 days = blocker.days.toSet(),
                 startHour = blocker.startHour,
@@ -798,6 +802,39 @@ class RotRunRepository(context: Context) {
             windows = windows,
             chatPackage = com.ahmed.rotrun.watch.ShieldSession.chatPackage(),
         )
+    }
+
+    private fun packagesOutside(
+        current: SavedState,
+        exceptBlocker: String? = null,
+        exceptList: String? = null,
+        exceptBlockers: Set<String> = emptySet(),
+    ): List<String> {
+        val skip = exceptBlockers + listOfNotNull(exceptBlocker)
+        return buildList {
+            current.blockers.forEach { blocker ->
+                if (blocker.id !in skip) addAll(blocker.packageOrder())
+            }
+            current.appLists.forEach { list ->
+                if (list.id != exceptList) addAll(list.apps.map { it.packageName })
+            }
+        }
+    }
+
+    private fun capStoredBlocks(current: SavedState): SavedState {
+        val excluded = current.excluded.map { it.packageName }.toSet()
+        val ordered = current.blockers.flatMap { it.packageOrder() } + current.appLists.flatMap { list -> list.apps.map { it.packageName } }
+        val keep = BlockRules.freeKeepSet(ordered, excluded, current.proFor(backend.userId), PaywallGate.shows) ?: return current
+        fun keepApps(apps: List<TrackedApp>) = apps.filter { it.packageName in excluded || it.packageName in keep }
+        val lists = current.appLists.map { it.copy(apps = keepApps(it.apps)) }
+        val blockers = current.blockers.map { blocker ->
+            blocker.copy(
+                apps = keepApps(blocker.apps),
+                modeApps = blocker.modeApps.mapValues { (_, apps) -> keepApps(apps) },
+            )
+        }
+        if (lists == current.appLists && blockers == current.blockers) return current
+        return current.copy(appLists = lists, blockers = blockers)
     }
 
     private fun overFreeCap(proposed: Set<String>, exceptBlocker: String? = null, exceptList: String? = null): Boolean {
@@ -849,7 +886,14 @@ class RotRunRepository(context: Context) {
         val brick = current.blockers.firstOrNull { it.id == "brick" } ?: return emptySet()
         val fromList = current.appLists.firstOrNull { it.id == brick.appListId }?.apps.orEmpty()
         val apps = if (brick.apps.isNotEmpty()) brick.apps else fromList
-        return apps.map { it.packageName }.toSet()
+        val names = apps.map { it.packageName }
+        val keep = BlockRules.freeKeepSet(
+            names,
+            current.excluded.map { it.packageName }.toSet(),
+            current.proFor(backend.userId),
+            PaywallGate.shows,
+        )
+        return if (keep == null) names.toSet() else names.filter { it in keep }.toSet()
     }
 
     private fun brainrotPackages(current: SavedState): Set<String> = brickPackages(current)

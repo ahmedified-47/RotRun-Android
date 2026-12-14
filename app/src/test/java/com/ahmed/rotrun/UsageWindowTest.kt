@@ -12,7 +12,9 @@ import com.ahmed.rotrun.data.dedupedUsageSlices
 import com.ahmed.rotrun.data.foregroundMark
 import com.ahmed.rotrun.data.foregroundSeconds
 import com.ahmed.rotrun.data.mergeHomeUsage
+import com.ahmed.rotrun.data.quietUsage
 import com.ahmed.rotrun.data.usageGranted
+import com.ahmed.rotrun.data.usageProbeGranted
 import com.ahmed.rotrun.data.usageBucketDay
 import com.ahmed.rotrun.data.visibleSecondsOnDay
 import org.junit.Assert.assertEquals
@@ -175,6 +177,18 @@ class UsageWindowTest {
         val merged = mergeHomeUsage(current, UsageSnapshot())
         assertEquals(90L, merged.todaySeconds)
         assertTrue(merged.authorized)
+    }
+
+    @Test
+    fun ownPackageRowsAreNotUsageAccessAndDoNotEscape() {
+        assertFalse(usageProbeGranted("com.ahmed.rotrun", listOf("com.ahmed.rotrun"), eventsQuerySucceeded = false))
+        assertTrue(usageProbeGranted("com.ahmed.rotrun", listOf("com.ahmed.rotrun", "com.android.chrome"), eventsQuerySucceeded = false))
+        assertTrue(usageProbeGranted("com.ahmed.rotrun", emptyList(), eventsQuerySucceeded = true))
+        assertFalse(usageGranted(AppOpsManager.MODE_IGNORED, probeHasRows = false))
+        val read = quietUsage<String> {
+            throw SecurityException("com.ahmed.rotrun from uid 10428 not allowed to perform GET_USAGE_STATS")
+        }
+        assertNull(read)
     }
 
     @Test

@@ -39,9 +39,11 @@ object WatchController {
         )
         val intent = Intent(context, BlockWatchService::class.java)
         if (watching) {
-            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+            runCatching {
+                if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+            }.onFailure { Log.w("RotWatch", "watch start failed", it) }
         } else {
-            context.stopService(intent)
+            runCatching { context.stopService(intent) }
         }
     }
 }
@@ -57,8 +59,13 @@ class BlockWatchService : Service() {
     private var declinedPackage: String? = null
     private val tick = object : Runnable {
         override fun run() {
-            checkForeground()
-            handler.postDelayed(this, 2_000)
+            try {
+                checkForeground()
+            } catch (error: Exception) {
+                Log.w("RotWatch", "watch tick failed", error)
+            } finally {
+                handler.postDelayed(this, 2_000)
+            }
         }
     }
 
@@ -102,12 +109,24 @@ class BlockWatchService : Service() {
 
     private fun startInForeground(text: String = "RotRun is watching the apps you chose.") {
         val notification = buildNotification(text)
-        if (Build.VERSION.SDK_INT >= 34) {
-            // Target 36 requires a declared type. specialUse is what a long-running block watcher is allowed to be.
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                // Target 36 requires a declared type. specialUse is what a long-running block watcher is allowed to be.
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (error: IllegalStateException) {
+            Log.w("RotWatch", "foreground start rejected", error)
+            stopSelf()
+        } catch (error: SecurityException) {
+            Log.w("RotWatch", "foreground start rejected", error)
+            stopSelf()
         }
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        stopSelf()
     }
 
     private fun checkForeground() {

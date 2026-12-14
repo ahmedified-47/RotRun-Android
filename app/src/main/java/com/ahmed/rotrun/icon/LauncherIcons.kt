@@ -7,8 +7,9 @@ import com.ahmed.rotrun.R
 
 /**
  * Activity-alias launcher icons. The chosen alias is enabled before the others are disabled,
- * and exactly one stays enabled. ColorOS and MIUI keep the previous bitmap until they rescan,
- * so a successful switch still tells the user the home screen can take a minute.
+ * and exactly one stays enabled. ColorOS keeps the previous bitmap for a resource name, so the
+ * default launcher uses ic_launcher_brain instead of ic_launcher_default. A switch can still
+ * take a minute to show on the home screen.
  */
 object LauncherIcons {
     val order = listOf("Default", "Grassy", "Spark", "Zen", "Scholar", "Cosmic")

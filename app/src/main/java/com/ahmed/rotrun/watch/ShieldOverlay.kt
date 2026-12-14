@@ -260,15 +260,32 @@ object ShieldOverlay {
                 fitInsetsSides = 0
             }
         }
-        val manager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        // The service WindowManager's default token is null until the platform hands one over.
+        // On target 36 that becomes "unknown token null" and the shield never appears.
+        // createWindowContext fetches the accessibility overlay token for this display.
+        val windowContext = overlayContext(context, type)
+        val manager = windowContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        // The window recomposer looks at the view added to the window, not at a child.
+        // The mascot is a ComposeView, so that root has to own the lifecycle or the
+        // process dies with ViewTreeLifecycleOwner not found the moment the shield attaches.
+        val host = OverlayHost(windowContext)
+        host.addView(root, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         return runCatching {
-            manager.addView(root, params)
-            watchDetach(root, onCoverLost)
+            manager.addView(host, params)
+            watchDetach(host, onCoverLost)
             Log.i(TAG, "shown $packageName")
-            root
+            host
         }.onFailure { error ->
-            Log.w(TAG, "overlay failed for $packageName: ${error.javaClass.simpleName}")
+            host.destroy()
+            Log.w(TAG, "overlay failed for $packageName", error)
         }.getOrNull()
+    }
+
+    private fun overlayContext(context: Context, type: Int): Context {
+        if (!accessibilityOverlayNeedsWindowContext(type, context is android.accessibilityservice.AccessibilityService, Build.VERSION.SDK_INT)) {
+            return context
+        }
+        return runCatching { context.createWindowContext(type, null) }.getOrDefault(context)
     }
 
     fun cover(
@@ -311,7 +328,7 @@ object ShieldOverlay {
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             WindowInsetsCompat.CONSUMED
         }
-        val manager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val manager = overlayContext(context, type).getSystemService(Context.WINDOW_SERVICE) as WindowManager
         return runCatching {
             manager.addView(host, params(type))
             host.requestApplyInsets()
@@ -453,3 +470,11 @@ private class OverlayHost(context: Context) : FrameLayout(context), LifecycleOwn
         if (registry.currentState != Lifecycle.State.DESTROYED) registry.currentState = Lifecycle.State.DESTROYED
     }
 }
+
+/**
+ * Target 36 rejects TYPE_ACCESSIBILITY_OVERLAY when LayoutParams.token is null
+ * ("unknown token null"). The service WindowManager does not fill that token.
+ * createWindowContext on the accessibility service does.
+ */
+internal fun accessibilityOverlayNeedsWindowContext(type: Int, fromAccessibilityService: Boolean, sdkInt: Int): Boolean =
+    fromAccessibilityService && sdkInt >= 30 && type == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY

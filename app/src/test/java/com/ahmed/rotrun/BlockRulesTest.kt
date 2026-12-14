@@ -105,6 +105,80 @@ class BlockRulesTest {
     }
 
     @Test
+    fun pickerRefusesTheSecondFreeApp() {
+        val first = PickerSelection.toggle(emptySet(), "com.instagram.android") { false }
+        assertFalse(first.capped)
+        val second = PickerSelection.toggle(first.chosen, "com.zhiliaoapp.musically") { proposed ->
+            BlockRules.overFreeCap(emptySet(), proposed, emptySet(), premium = false, paywall = true)
+        }
+        assertTrue(second.capped)
+        assertEquals(setOf("com.instagram.android"), second.chosen)
+        val pro = PickerSelection.toggle(first.chosen, "com.zhiliaoapp.musically") { proposed ->
+            BlockRules.overFreeCap(emptySet(), proposed, emptySet(), premium = true, paywall = true)
+        }
+        assertFalse(pro.capped)
+        assertEquals(setOf("com.instagram.android", "com.zhiliaoapp.musically"), pro.chosen)
+    }
+
+    @Test
+    fun freeTierKeepsOneAppAcrossBlockersAndLists() {
+        val (second, trimmed) = BlockRules.cappedSelection(
+            storedElsewhere = listOf("com.instagram.android"),
+            proposed = listOf("com.zhiliaoapp.musically"),
+            excluded = emptySet(),
+            premium = false,
+            paywall = true,
+        )
+        assertTrue(trimmed)
+        assertTrue(second.isEmpty())
+        val (replaced, replacedCut) = BlockRules.cappedSelection(
+            storedElsewhere = listOf("com.instagram.android"),
+            proposed = listOf("com.zhiliaoapp.musically"),
+            excluded = emptySet(),
+            premium = false,
+            paywall = true,
+            replacing = listOf("com.instagram.android"),
+        )
+        assertFalse(replacedCut)
+        assertEquals(listOf("com.zhiliaoapp.musically"), replaced)
+        val (pro, proCut) = BlockRules.cappedSelection(
+            storedElsewhere = listOf("com.instagram.android"),
+            proposed = listOf("com.zhiliaoapp.musically", "com.google.android.youtube"),
+            excluded = emptySet(),
+            premium = true,
+            paywall = true,
+        )
+        assertFalse(proCut)
+        assertEquals(listOf("com.zhiliaoapp.musically", "com.google.android.youtube"), pro)
+        val (maps, mapsCut) = BlockRules.cappedSelection(
+            storedElsewhere = listOf("com.instagram.android"),
+            proposed = listOf("com.google.android.apps.maps"),
+            excluded = setOf("com.google.android.apps.maps"),
+            premium = false,
+            paywall = true,
+        )
+        assertFalse(mapsCut)
+        assertEquals(listOf("com.google.android.apps.maps"), maps)
+        assertEquals(
+            setOf("com.instagram.android"),
+            BlockRules.freeKeepSet(
+                listOf("com.instagram.android", "com.zhiliaoapp.musically"),
+                excluded = emptySet(),
+                premium = false,
+                paywall = true,
+            ),
+        )
+        assertNull(
+            BlockRules.freeKeepSet(
+                listOf("com.instagram.android", "com.zhiliaoapp.musically"),
+                excluded = emptySet(),
+                premium = true,
+                paywall = true,
+            ),
+        )
+    }
+
+    @Test
     fun freeTierKeepsOneApp() {
         assertEquals(setOf("com.instagram.android"), BlockRules.freeAllowed(listOf("com.instagram.android", "com.zhiliaoapp.musically"), premium = false, paywall = true))
         assertEquals(setOf("com.instagram.android", "com.zhiliaoapp.musically"), BlockRules.freeAllowed(listOf("com.instagram.android", "com.zhiliaoapp.musically"), premium = true, paywall = true))

@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
@@ -701,13 +702,17 @@ private fun BreathingCycle(left: Int, scale: Float, title: String) {
             }
             Spacer(Modifier.height(12.dp))
             Text(title, color = BreathNavy, fontFamily = Nunito, fontSize = 40.sp, fontWeight = FontWeight.Bold)
+            val blurRadius = (10f * (1f - fade.value)).dp
+            val hardware = LocalView.current.isHardwareAccelerated
             Text(
                 "$left",
                 color = BreathNavy,
                 fontFamily = Nunito,
                 fontSize = 64.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.graphicsLayer { alpha = fade.value }.blur((10f * (1f - fade.value)).dp),
+                modifier = Modifier.graphicsLayer { alpha = fade.value }.then(
+                    if (hardware) Modifier.blur(blurRadius) else Modifier,
+                ),
             )
         }
     }
