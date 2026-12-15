@@ -1,8 +1,10 @@
 package com.ahmed.rotrun.ui
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.content.pm.PackageManager
 import android.media.Ringtone
 import android.media.RingtoneManager
@@ -13,6 +15,7 @@ import android.os.VibratorManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.Image
@@ -54,8 +57,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +72,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -93,7 +99,9 @@ import com.ahmed.rotrun.logic.FriendCameoSurface
 import com.ahmed.rotrun.logic.InterventionCopy
 import com.ahmed.rotrun.logic.ShieldPalette
 import com.ahmed.rotrun.watch.AskBrainLaunch
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -287,10 +295,15 @@ private fun ColumnScope.Shield(appName: String, packageName: String, onAsk: () -
     }
 }
 
+private data class DialogueLine(val brain: Boolean, val text: String)
+
 @Composable
 private fun Standard(appName: String, friend: String?, kind: String, onDismiss: () -> Unit, onUnlock: (Int) -> Unit) {
-    var beat by remember { mutableIntStateOf(0) }
+    var beat by remember { mutableStateOf("intro") }
     var minutes by remember { mutableIntStateOf(10) }
+    val lines = remember { mutableStateListOf<DialogueLine>() }
+    val scope = rememberCoroutineScope()
+    var turn by remember { mutableStateOf<Job?>(null) }
     val stamp = remember {
         val format = SimpleDateFormat("h:mm a", Locale.US)
         format.dateFormatSymbols = java.text.DateFormatSymbols(Locale.US).apply { amPmStrings = arrayOf("am", "pm") }
@@ -300,21 +313,63 @@ private fun Standard(appName: String, friend: String?, kind: String, onDismiss: 
     val note = friend?.let { "$it left a note." }
     val question = if (friend != null) "Opening $appName anyway?" else "you really gotta open this?"
     val scroll = rememberScrollState()
-    LaunchedEffect(beat) {
-        when (beat) {
-            0 -> { delay(380); beat = 1 }
-            1 -> { delay(520); beat = 2 }
-            2 -> if (friend != null) { delay(420); beat = 3 } else { delay(280); beat = 4 }
-            3 -> { delay(280); beat = 4 }
-            5 -> { delay(400); beat = 6 }
-            6 -> { delay(850); onDismiss() }
-            7 -> { delay(450); beat = 8 }
-            8 -> { delay(480); beat = 9 }
-            9 -> { delay(250); beat = 10 }
-            11 -> { delay(420); beat = 12 }
-            12 -> { delay(280); beat = 13 }
+    fun chooseNah() {
+        if (beat == "closing") return
+        turn?.cancel()
+        beat = "closing"
+        turn = scope.launch {
+            lines.add(DialogueLine(false, "nah, you're right"))
+            delay(400)
+            lines.add(DialogueLine(true, "bet. go live."))
+            delay(850)
+            onDismiss()
         }
-        if (beat > 1) scroll.animateScrollTo(scroll.maxValue, androidx.compose.animation.core.tween(250, easing = androidx.compose.animation.core.EaseOut))
+    }
+    fun chooseYes() {
+        if (beat == "closing") return
+        turn?.cancel()
+        beat = "intro"
+        turn = scope.launch {
+            lines.add(DialogueLine(false, "yes i really do"))
+            delay(450)
+            lines.add(DialogueLine(true, "alright more rot it is 🥱"))
+            delay(480)
+            lines.add(DialogueLine(true, "so how long?"))
+            delay(250)
+            beat = "duration"
+        }
+    }
+    fun chooseDuration(value: Int) {
+        if (beat == "closing") return
+        minutes = value
+        turn?.cancel()
+        beat = "intro"
+        turn = scope.launch {
+            lines.add(DialogueLine(false, "$value mins"))
+            delay(420)
+            lines.add(DialogueLine(true, "ok lol go for it"))
+            delay(280)
+            beat = "confirm"
+        }
+    }
+    LaunchedEffect(Unit) {
+        delay(380)
+        lines.add(DialogueLine(true, "yo it's me. brain"))
+        delay(520)
+        if (note != null) {
+            lines.add(DialogueLine(true, note))
+            delay(420)
+            lines.add(DialogueLine(true, question))
+        } else {
+            lines.add(DialogueLine(true, question))
+        }
+        delay(280)
+        if (beat == "intro") beat = "yesno"
+    }
+    LaunchedEffect(lines.size) {
+        if (lines.isNotEmpty()) {
+            scroll.animateScrollTo(scroll.maxValue, androidx.compose.animation.core.tween(250, easing = androidx.compose.animation.core.EaseOut))
+        }
     }
     Column(Modifier.fillMaxSize().background(Color.White)) {
         Column(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -335,36 +390,28 @@ private fun Standard(appName: String, friend: String?, kind: String, onDismiss: 
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Today $stamp", color = Color(0xFFC7C7CC), fontFamily = FontFamily.Default, fontSize = 12.sp, fontWeight = FontWeight.Normal, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp))
-            if (beat >= 1) ChatBubble("yo it's me. brain", true, blue, grouped = false)
-            if (beat >= 2 && note != null) ChatBubble(note, true, blue, grouped = beat >= 1)
-            if (beat >= 3 || (beat >= 2 && note == null)) ChatBubble(question, true, blue, grouped = true)
-            if (beat in 5..6) ChatBubble("nah, you're right", false, blue, grouped = false)
-            if (beat >= 6 && beat < 7) ChatBubble("bet. go live.", true, blue, grouped = false)
-            if (beat in 7..13) ChatBubble("yes i really do", false, blue, grouped = false)
-            if (beat in 8..13) ChatBubble("alright more rot it is 🥱", true, blue, grouped = false)
-            if (beat in 9..13) ChatBubble("so how long?", true, blue, grouped = true)
-            if (beat >= 11) ChatBubble("$minutes mins", false, blue, grouped = false)
-            if (beat >= 12) ChatBubble("ok lol go for it", true, blue, grouped = false)
-            if (beat == 4) {
-                SpringBeat {
-                    Column(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Tap to reply ↓", color = Color(0xFFC7C7CC), fontFamily = FontFamily.Default, fontSize = 13.sp, fontWeight = FontWeight.Normal)
-                        ReplyPill("nah, you're right", blue) { beat = 5 }
-                        ReplyPill("yes i really do", blue) { beat = 7 }
-                    }
+            lines.forEachIndexed { index, line ->
+                val grouped = index > 0 && lines[index - 1].brain == line.brain
+                androidx.compose.runtime.key(index, line.brain, line.text) {
+                    ChatBubble(line.text, line.brain, blue, grouped)
                 }
             }
-            if (beat == 10) {
+            if (beat == "yesno" || beat == "duration") {
                 SpringBeat {
                     Column(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Tap to reply ↓", color = Color(0xFFC7C7CC), fontFamily = FontFamily.Default, fontSize = 13.sp, fontWeight = FontWeight.Normal)
-                        listOf(10, 20, 30).forEach { value -> ReplyPill("$value mins", blue) { minutes = value; beat = 11 } }
-                        ReplyPill("actually nevermind", blue) { beat = 5 }
+                        if (beat == "yesno") {
+                            ReplyPill("nah, you're right", blue) { chooseNah() }
+                            ReplyPill("yes i really do", blue) { chooseYes() }
+                        } else {
+                            listOf(10, 20, 30).forEach { value -> ReplyPill("$value mins", blue) { chooseDuration(value) } }
+                            ReplyPill("actually nevermind", blue) { chooseNah() }
+                        }
                     }
                 }
             }
         }
-        if (beat >= 13) {
+        if (beat == "confirm") {
             SpringBeat {
                 Column(Modifier.padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 22.dp)) {
                     Text(
@@ -860,9 +907,19 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.gardenRock(cx: Floa
 @Composable
 private fun BrainCall(friend: String?, onDecline: () -> Unit, onUnlock: (Int) -> Unit) {
     val context = LocalContext.current
+    val activity = context as? Activity
     var accepted by remember { mutableStateOf(false) }
     var incomingHandled by remember { mutableStateOf(false) }
     var granted by remember { mutableStateOf(context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
+    val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        granted = ok
+    }
+    LaunchedEffect(activity != null) {
+        if (granted) return@LaunchedEffect
+        if (BrainCallPolicy.cameraPrompt(activity != null) == "request") {
+            askCamera.launch(Manifest.permission.CAMERA)
+        }
+    }
     val openSettings = {
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
             .setData(android.net.Uri.fromParts("package", context.packageName, null))
@@ -872,65 +929,96 @@ private fun BrainCall(friend: String?, onDecline: () -> Unit, onUnlock: (Int) ->
     var step by remember { mutableIntStateOf(1) }
     IncomingRing(active = !accepted)
     Box(Modifier.fillMaxSize()) {
-        if (accepted) Canvas(Modifier.fillMaxSize()) { mirrorMeadow() } else Box(Modifier.fillMaxSize().background(Color.Black))
-        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                "MIRROR MODE",
-                color = Color(0xFF1A522E),
-                fontFamily = Nunito,
-                fontWeight = FontWeight.Black,
-                fontSize = 13.sp,
-                letterSpacing = 1.1.sp,
-                modifier = Modifier.align(Alignment.Start).padding(top = 18.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.92f)).padding(horizontal = 12.dp, vertical = 6.dp),
+        if (accepted) {
+            Canvas(Modifier.fillMaxSize()) { mirrorMeadow() }
+        } else if (granted) {
+            MirrorPreview(Modifier.fillMaxSize())
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent, Color.Black.copy(alpha = 0.55f)),
+                    ),
+                ),
             )
+        } else {
+            Box(Modifier.fillMaxSize().background(Color.Black))
+        }
+        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Appear(0f, Modifier.align(Alignment.Start).padding(top = 18.dp)) {
+                Text(
+                    "MIRROR MODE",
+                    color = Color(0xFF1A522E),
+                    fontFamily = Nunito,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 13.sp,
+                    letterSpacing = 1.1.sp,
+                    modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.92f)).padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
             if (!accepted) {
                 val ring = rememberPulse(1.08f, 1150, true)
                 Spacer(Modifier.height(36.dp))
-                Box(Modifier.size(140.dp), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(132.dp).graphicsLayer { scaleX = ring; scaleY = ring }.border(3.dp, Color.White.copy(alpha = 0.35f), CircleShape))
-                    Box(Modifier.size(108.dp).border(4.dp, Color.White.copy(alpha = 0.7f), CircleShape))
-                    CartoonBrain(BrainStyle.Meadow, Modifier.size(78.dp), animated = false)
-                }
-                Text(friend ?: "Your Brain", color = Color.White, fontFamily = Nunito, fontSize = 34.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
-                Text("Wants a mirror match", color = Color.White.copy(alpha = 0.86f), fontFamily = Nunito, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, modifier = Modifier.padding(top = 6.dp))
-                Spacer(Modifier.weight(1f))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ChunkyButton("Decline", Color(0xFFF25247), Color(0xFF8C1F1F), Modifier.weight(1f), Icons.Filled.Close) {
-                        if (!incomingHandled) {
-                            incomingHandled = true
-                            onDecline()
-                        }
+                Appear(0f) {
+                    Box(Modifier.size(140.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(132.dp).graphicsLayer { scaleX = ring; scaleY = ring }.border(3.dp, Color.White.copy(alpha = 0.35f), CircleShape))
+                        Box(Modifier.size(108.dp).border(4.dp, Color.White.copy(alpha = 0.7f), CircleShape))
+                        CartoonBrain(BrainStyle.Meadow, Modifier.size(78.dp), animated = false)
                     }
-                    ChunkyButton("Accept", Color(0xFF38C766), Color(0xFF146628), Modifier.weight(1f), Icons.Filled.Videocam) {
-                        if (incomingHandled || BrainCallPolicy.answerStartsVoice()) return@ChunkyButton
-                        incomingHandled = true
-                        accepted = true
+                }
+                Appear(0f) {
+                    Text(friend ?: "Your Brain", color = Color.White, fontFamily = Nunito, fontSize = 34.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
+                }
+                Appear(0.08f) {
+                    Text("Wants a mirror match", color = Color.White.copy(alpha = 0.86f), fontFamily = Nunito, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, modifier = Modifier.padding(top = 6.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                Appear(0.16f, Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        ChunkyButton("Decline", Color(0xFFF25247), Color(0xFF8C1F1F), Modifier.weight(1f), Icons.Filled.Close) {
+                            if (!incomingHandled) {
+                                incomingHandled = true
+                                onDecline()
+                            }
+                        }
+                        ChunkyButton("Accept", Color(0xFF38C766), Color(0xFF146628), Modifier.weight(1f), Icons.Filled.Videocam) {
+                            if (incomingHandled || BrainCallPolicy.answerStartsVoice()) return@ChunkyButton
+                            incomingHandled = true
+                            accepted = true
+                        }
                     }
                 }
                 if (!granted) {
-                    Text("Camera access is off — the match still works.", color = Color.White.copy(alpha = 0.85f), fontFamily = Nunito, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
-                    Text("Open Settings", color = Color.White, fontFamily = Nunito, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp, bottom = 28.dp).clickable { openSettings() })
+                    Appear(0.22f) {
+                        Text("Camera access is off — the match still works.", color = Color.White.copy(alpha = 0.85f), fontFamily = Nunito, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
+                        Text("Open Settings", color = Color.White, fontFamily = Nunito, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp, bottom = 28.dp).clickable { openSettings() })
+                    }
                 } else {
                     Spacer(Modifier.height(48.dp))
                 }
             } else {
                 Spacer(Modifier.height(12.dp))
                 Spacer(Modifier.weight(1f))
-                MirrorQuestion(if (step == 1) "You really wanna keep scrolling?" else "How long do you need?")
-                CartoonBrain(if (step == 1) BrainStyle.Watch else BrainStyle.Pleading, Modifier.padding(top = 8.dp).size(180.dp), animated = false)
+                Appear(0f) {
+                    MirrorQuestion(if (step == 1) "You really wanna keep scrolling?" else "How long do you need?")
+                }
+                Appear(0.08f) {
+                    CartoonBrain(if (step == 1) BrainStyle.Watch else BrainStyle.Pleading, Modifier.padding(top = 8.dp).size(180.dp), animated = false)
+                }
                 Spacer(Modifier.weight(1f))
-                if (step == 1) {
-                    ChunkyButton("Nah, you're right", Color(0xFF217AFF), Color(0xFF0F3D9E), Modifier.fillMaxWidth(), icon = null, shield = true, onClick = onDecline)
-                    Text("Yes, I really do", color = Color.White, fontFamily = Nunito, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, modifier = Modifier.padding(top = 12.dp).clickable { step = 2 })
-                } else {
-                    DurationTiles(onUnlock, delays = listOf(0f, 0.05f, 0.10f), game = true)
-                    Text("Actually, never mind", color = Color.White, fontFamily = Nunito, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp).clickable(onClick = onDecline))
+                Appear(0.16f, Modifier.fillMaxWidth()) {
+                    if (step == 1) {
+                        ChunkyButton("Nah, you're right", Color(0xFF217AFF), Color(0xFF0F3D9E), Modifier.fillMaxWidth(), icon = null, shield = true, onClick = onDecline)
+                        Text("Yes, I really do", color = Color.White, fontFamily = Nunito, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, modifier = Modifier.padding(top = 12.dp).clickable { step = 2 })
+                    } else {
+                        DurationTiles(onUnlock, delays = listOf(0f, 0.05f, 0.10f), game = true)
+                        Text("Actually, never mind", color = Color.White, fontFamily = Nunito, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp).clickable(onClick = onDecline))
+                    }
                 }
                 Spacer(Modifier.height(28.dp))
             }
         }
         if (accepted) {
-            Column(Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Appear(0.2f, Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 22.dp)) {
                 Text("YOU", color = Color(0xFF1A522E), fontFamily = Nunito, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, modifier = Modifier.clip(CircleShape).background(Color.White).padding(horizontal = 8.dp, vertical = 3.dp))
                 Box(
                     Modifier.padding(top = 6.dp).size(104.dp, 140.dp).clip(RoundedCornerShape(22.dp)).background(Color.White).padding(4.dp),
@@ -1060,64 +1148,121 @@ private fun CameoConfirm(
     confirmBeforeOpen: Boolean = false,
 ) {
     var opened by remember { mutableStateOf(false) }
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        val ink = Color(0xFF1C1C1E)
-        val muted = Color(0xFF8E8E93)
-        if (!opened) {
-            Spacer(Modifier.heightIn(min = 36.dp).weight(1f))
-            val initial = choice.name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+    val reduce = reduceMotion()
+    val who = CameoOffer.firstName(choice.name)
+    val ink = Color(0xFF1C1C1E)
+    val muted = Color(0xFF8E8E93)
+    AnimatedContent(
+        targetState = opened,
+        modifier = Modifier.fillMaxSize(),
+        transitionSpec = { cameoContinue(reduce) },
+        label = "cameoStep",
+    ) { showDuration ->
+        if (!showDuration) {
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Spacer(Modifier.heightIn(min = 36.dp).weight(1f))
+                Appear(0f) { CameoAvatar(choice, who) }
+                Appear(0.06f) {
+                    Text("Note from $who", color = muted, fontFamily = Nunito, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.padding(top = 14.dp))
+                }
+                Appear(0.1f) {
+                    Text(
+                        InterventionCopy.roast("note", who),
+                        color = ink,
+                        fontFamily = Nunito,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 22.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 10.dp),
+                    )
+                }
+                Appear(0.14f) {
+                    Text("Opening $appName anyway?", color = muted, fontFamily = Nunito, fontWeight = FontWeight.Medium, fontSize = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
+                }
+                Appear(0.16f) {
+                    CartoonBrain(BrainStyle.Watch, Modifier.padding(top = 12.dp).size(168.dp), animated = false)
+                }
+                if (confirmBeforeOpen) {
+                    Text(CameoOffer.confirmQuestion, color = ink, fontFamily = Nunito, fontWeight = FontWeight.Bold, fontSize = 22.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
+                }
+                Spacer(Modifier.heightIn(min = 20.dp).weight(1f))
+                Appear(0.2f, Modifier.fillMaxWidth()) {
+                    Text(
+                        "Walk away",
+                        color = Color.White,
+                        fontFamily = Nunito,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().clip(CircleShape).background(BreathBlue).clickable {
+                            if (confirmBeforeOpen) repo.recordWalkAwayBailout()
+                            onDismiss()
+                        }.padding(vertical = 16.dp),
+                    )
+                }
+                Appear(0.26f) {
+                    Text(
+                        "Continue",
+                        color = Color(0xFFFF3B30),
+                        fontFamily = Nunito,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp,
+                        modifier = Modifier.padding(top = 16.dp, bottom = 36.dp).clickable {
+                            if (pendingMinutes != null) onUnlock(pendingMinutes) else opened = true
+                        },
+                    )
+                }
+            }
+        } else {
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Spacer(Modifier.heightIn(min = 24.dp).weight(1f))
+                CartoonBrain(BrainStyle.Pleading, Modifier.padding(bottom = 24.dp).size(160.dp), animated = false)
+                Text("How long do you need?", color = ink, fontFamily = Nunito, fontWeight = FontWeight.Bold, fontSize = 22.sp, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(20.dp))
+                DurationTiles(onUnlock, delays = listOf(0f, 0.04f, 0.08f), game = true)
+                Appear(0.16f) {
+                    Text("Actually, never mind", color = muted, fontFamily = Nunito, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.padding(top = 12.dp).clickable(onClick = onDismiss))
+                }
+                Spacer(Modifier.heightIn(min = 24.dp).weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun CameoAvatar(choice: FriendCameoPick.Choice, who: String) {
+    val context = LocalContext.current
+    val local = remember(choice.userId) {
+        FriendCameoDisk.portraitBytes(context, choice.userId)?.let { bytes ->
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        }
+    }
+    val url = FriendCameoPick.httpsAvatar(choice.avatarUrl)
+    when {
+        local != null -> Image(
+            local.asImageBitmap(),
+            contentDescription = who,
+            modifier = Modifier.size(88.dp).clip(CircleShape),
+            contentScale = ContentScale.Crop,
+        )
+        url != null -> PlayerAvatar(
+            who,
+            url,
+            88.dp,
+            fill = Color(0xFFFF9F0A).copy(alpha = 0.22f),
+            ink = Color(0xFFFF9F0A),
+        )
+        else -> {
+            val initial = who.firstOrNull { it.isLetter() }?.uppercaseChar()?.toString() ?: "?"
             Box(Modifier.size(88.dp).clip(CircleShape).background(Color(0xFFFF9F0A).copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
                 Text(initial, color = Color(0xFFFF9F0A), fontFamily = Nunito, fontWeight = FontWeight.Black, fontSize = 36.sp)
             }
-            Text("Note from ${choice.name}", color = muted, fontFamily = Nunito, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.padding(top = 14.dp))
-            Text(
-                InterventionCopy.roast("note", choice.name),
-                color = ink,
-                fontFamily = Nunito,
-                fontWeight = FontWeight.Bold,
-                fontSize = 22.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 10.dp),
-            )
-            Text("Opening $appName anyway?", color = muted, fontFamily = Nunito, fontWeight = FontWeight.Medium, fontSize = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
-            CartoonBrain(BrainStyle.Watch, Modifier.padding(top = 12.dp).size(168.dp), animated = false)
-            if (confirmBeforeOpen) {
-                Text(CameoOffer.confirmQuestion, color = ink, fontFamily = Nunito, fontWeight = FontWeight.Bold, fontSize = 22.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
-            }
-            Spacer(Modifier.heightIn(min = 20.dp).weight(1f))
-            Text(
-                "Walk away",
-                color = Color.White,
-                fontFamily = Nunito,
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().clip(CircleShape).background(BreathBlue).clickable {
-                    if (confirmBeforeOpen) repo.recordWalkAwayBailout()
-                    onDismiss()
-                }.padding(vertical = 16.dp),
-            )
-            Text(
-                "Continue",
-                color = Color(0xFFFF3B30),
-                fontFamily = Nunito,
-                fontWeight = FontWeight.Bold,
-                fontSize = 17.sp,
-                modifier = Modifier.padding(top = 16.dp, bottom = 36.dp).clickable {
-                    if (pendingMinutes != null) onUnlock(pendingMinutes) else opened = true
-                },
-            )
-        } else {
-            Spacer(Modifier.heightIn(min = 24.dp).weight(1f))
-            CartoonBrain(BrainStyle.Pleading, Modifier.padding(bottom = 24.dp).size(160.dp), animated = false)
-            Text("How long do you need?", color = ink, fontFamily = Nunito, fontWeight = FontWeight.Bold, fontSize = 22.sp, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(20.dp))
-            DurationTiles(onUnlock, game = true)
-            Text("Actually, never mind", color = muted, fontFamily = Nunito, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.padding(top = 12.dp).clickable(onClick = onDismiss))
-            Spacer(Modifier.heightIn(min = 24.dp).weight(1f))
         }
     }
 }

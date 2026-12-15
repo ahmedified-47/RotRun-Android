@@ -11,6 +11,7 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.ahmed.rotrun.logic.BrainCallPolicy
+import com.ahmed.rotrun.InterventionActivity
 import com.ahmed.rotrun.MainActivity
 import com.ahmed.rotrun.R
 import com.ahmed.rotrun.data.RotRunGraph
@@ -56,6 +57,28 @@ object AskBrainLaunch {
         } finally {
             launching = false
         }
+    }
+
+    /**
+     * Mirror Mode needs an activity so the camera permission dialog and CameraX can run.
+     * The shield stays up until [InterventionActivity] takes the screen. ColorOS drops a
+     * start that happens after the overlay is gone, so this uses the same background start
+     * as Ask my brain and posts the full-screen intent only when that start fails.
+     */
+    fun openMirror(context: Context, packageName: String, label: String): Boolean {
+        val intent = Intent(context, InterventionActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra(InterventionActivity.EXTRA_APP, label.ifBlank { "this app" })
+            putExtra(InterventionActivity.EXTRA_PACKAGE, packageName)
+            putExtra(InterventionActivity.EXTRA_MODE, BrainCallPolicy.MODE)
+        }
+        val tap = pending(context, intent)
+        notify(context, label, tap, fullScreen = false)
+        if (start(context, intent)) return true
+        if (AskLaunchPolicy.fullScreenAfterStart(startSucceeded = false)) {
+            notify(context, label, tap, fullScreen = true)
+        }
+        return false
     }
 
     fun cancel(context: Context) {

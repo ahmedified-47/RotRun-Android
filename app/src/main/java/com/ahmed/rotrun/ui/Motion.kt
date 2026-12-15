@@ -80,6 +80,13 @@ fun screenSlide(forward: Boolean, reduce: Boolean): ContentTransform {
     }
 }
 
+/** Friend Cameo Continue. iOS `withAnimation(.spring(duration: 0.4, bounce: 0.1))` on the step change. Default insertion is opacity. */
+fun cameoContinue(reduce: Boolean): ContentTransform {
+    if (reduce) return fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+    val fade = swiftSpring<Float>(0.4f, 0.1f)
+    return fadeIn(fade) togetherWith fadeOut(fade)
+}
+
 /** Opacity 0→1 and a 14pt rise, 0.48s ease-out, once. Reduce Motion snaps visible. */
 @Composable
 fun Appear(delaySec: Float, modifier: Modifier = Modifier, content: @Composable () -> Unit) {

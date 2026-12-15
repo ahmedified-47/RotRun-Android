@@ -317,7 +317,13 @@ class BlockWatchService : Service() {
 
     private fun openAsk(packageName: String, label: String) {
         if (!RotRunGraph.ready()) return
-        RotRunGraph.repo.requestAskIntervention(packageName, label)
+        val repo = RotRunGraph.repo
+        repo.requestAskIntervention(packageName, label)
+        if (repo.askIntervention.value?.mode == com.ahmed.rotrun.logic.BrainCallPolicy.MODE &&
+            AskBrainLaunch.openMirror(this, packageName, label)
+        ) {
+            return
+        }
         shownFor = null
         checkForeground()
     }

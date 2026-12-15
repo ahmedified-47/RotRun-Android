@@ -148,7 +148,7 @@ fun OneTimeOffer(onRedeem: () -> Unit, onClose: () -> Unit) {
             )
         }
         Text(price, color = ink, fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = 36.sp)
-        Text(Products.periodLabel(Products.YEARLY70), color = paywallSecondary(), fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+        Text(pricePeriod(Products.YEARLY70, offer), color = paywallSecondary(), fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 15.sp)
         if (thenLine != null) {
             Text(thenLine, color = paywallSecondary(), fontFamily = FontFamily.Default, fontSize = 14.sp)
         }
@@ -425,7 +425,7 @@ private fun SettingsPlanCard(id: String, selected: Boolean, onClick: () -> Unit)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(shownPrice(quote), color = paywallInk(), fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = 28.sp, modifier = Modifier.alignByBaseline())
-            Text(Products.periodLabel(id), color = paywallSecondary(), fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 15.sp, modifier = Modifier.alignByBaseline())
+            Text(pricePeriod(id, quote), color = paywallSecondary(), fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 15.sp, modifier = Modifier.alignByBaseline())
         }
         val thenLine = renewalLine(id, quote)
         if (thenLine != null) {
@@ -448,7 +448,7 @@ private fun OutlinePlanCard(id: String, selected: Boolean, onClick: () -> Unit) 
             SaveBadge(id, quote)
             Spacer(Modifier.weight(1f))
             Text(shownPrice(quote), color = paywallInk(), fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            Text(Products.periodLabel(id), color = paywallSecondary(), fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+            Text(pricePeriod(id, quote), color = paywallSecondary(), fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 13.sp)
         }
         val thenLine = renewalLine(id, quote)
         if (thenLine != null) {
@@ -485,10 +485,17 @@ private fun mainSelection(selected: String): String =
 private fun shownPrice(quote: com.ahmed.rotrun.logic.PlanQuote?): String =
     quote?.formattedPrice ?: "Price from Google Play"
 
+/** iOS shows the intro amount with the period "first year", then `then {renewal}/year`. */
+private fun pricePeriod(id: String, quote: com.ahmed.rotrun.logic.PlanQuote?): String {
+    if (quote?.introPresent == true && (id == Products.YEARLY || id == Products.YEARLY70)) return "first year"
+    return Products.periodLabel(id)
+}
+
 private fun renewalLine(id: String, quote: com.ahmed.rotrun.logic.PlanQuote?): String? {
     if (id == Products.LIFETIME || quote?.introPresent != true) return null
     val renewal = quote.renewalFormatted ?: return null
-    return "then $renewal${Products.periodLabel(id)}"
+    val suffix = if (id == Products.YEARLY || id == Products.YEARLY70) "/year" else Products.periodLabel(id)
+    return "then $renewal$suffix"
 }
 
 @Composable

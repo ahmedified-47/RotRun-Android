@@ -55,22 +55,35 @@ object BillingQuotes {
         else -> null
     }
 
-    /** Base plan is the row with no offer id. An intro is the explicit offer id, or the only paid `intro` tag. */
+    /**
+     * Base plan is the row with no offer id.
+     * The first-year price is the offer whose id or tag is `first-year` / `first-year-70`,
+     * even when Play does not also tag it `intro`. A single paid `intro` tag is the fallback.
+     * A free trial (first phase at 0) is not that price. No matching offer returns the base plan.
+     */
     fun selectSubscription(productId: String, offers: List<Offer>): Offer? {
         val preferredBase = basePlanId(productId)
         val bases = offers.filter { it.offerId == null }
         val base = bases.singleOrNull { preferredBase == null || it.basePlanId == preferredBase }
             ?: bases.singleOrNull()
             ?: return null
-        val intros = offers.filter { offer ->
-            offer.offerId != null &&
-                offer.basePlanId == base.basePlanId &&
-                offer.tags.any { it.equals(INTRO_TAG, ignoreCase = true) } &&
+        val expected = introOfferId(productId)
+        val paid = offers.filter { offer ->
+            offer.basePlanId == base.basePlanId &&
+                offer.offerId != null &&
                 (offer.phases.firstOrNull()?.priceMicros ?: 0L) > 0L
         }
-        val expected = introOfferId(productId)
-        val intro = intros.singleOrNull { it.offerId == expected } ?: intros.singleOrNull()
-        return intro ?: base
+        val named = if (expected == null) {
+            null
+        } else {
+            paid.singleOrNull { offer ->
+                offer.offerId.equals(expected, ignoreCase = true) ||
+                    offer.tags.any { it.equals(expected, ignoreCase = true) }
+            }
+        }
+        if (named != null) return named
+        val tagged = paid.filter { offer -> offer.tags.any { it.equals(INTRO_TAG, ignoreCase = true) } }
+        return tagged.singleOrNull() ?: base
     }
 
     fun quoteFor(productId: String, offers: List<Offer>): PlanQuote? {
@@ -83,6 +96,7 @@ object BillingQuotes {
         val basePhase = base.phases.lastOrNull() ?: return null
         val shown = chosen.phases.firstOrNull() ?: return null
         val intro = chosen.offerId != null
+        val renewalPhase = if (intro) chosen.phases.drop(1).lastOrNull() ?: basePhase else null
         return PlanQuote(
             id = productId,
             formattedPrice = shown.formattedPrice,
@@ -90,8 +104,8 @@ object BillingQuotes {
             regularFormatted = basePhase.formattedPrice,
             regularMicros = basePhase.priceMicros,
             introPresent = intro,
-            renewalFormatted = if (intro) basePhase.formattedPrice else null,
-            renewalMicros = if (intro) basePhase.priceMicros else null,
+            renewalFormatted = renewalPhase?.formattedPrice,
+            renewalMicros = renewalPhase?.priceMicros,
             offerToken = chosen.offerToken,
         )
     }

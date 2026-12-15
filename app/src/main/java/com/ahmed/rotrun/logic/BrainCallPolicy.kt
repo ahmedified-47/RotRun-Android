@@ -16,10 +16,10 @@ object BrainCallPolicy {
     fun answerStartsVoice(): Boolean = false
 
     /**
-     * The shield and the overlay are not activities. The activity-result camera prompt
-     * crashes there. iOS opens Settings and the match still runs with a black preview.
+     * The shield is not an activity, so the camera prompt has to run on [com.ahmed.rotrun.InterventionActivity].
+     * A denied camera stays on the mirror match with a black preview, the same as iOS.
      */
-    fun cameraPrompt(hasActivity: Boolean): String = if (hasActivity || !hasActivity) "settings" else "settings"
+    fun cameraPrompt(hasActivity: Boolean): String = if (hasActivity) "request" else "activity"
 
     fun missingPreviewStillRuns(): Boolean = true
 

@@ -11,6 +11,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import com.ahmed.rotrun.data.RotRunGraph
 import com.ahmed.rotrun.data.UsageReader
+import com.ahmed.rotrun.logic.BrainCallPolicy
 
 /** Foreground block. Window-state changes draw the Rot shield over the blocked app. */
 class BlockAccessibilityService : AccessibilityService() {
@@ -288,7 +289,11 @@ class BlockAccessibilityService : AccessibilityService() {
 
     private fun openAsk(packageName: String, label: String) {
         if (!RotRunGraph.ready()) return
-        RotRunGraph.repo.requestAskIntervention(packageName, label)
+        val repo = RotRunGraph.repo
+        repo.requestAskIntervention(packageName, label)
+        if (repo.askIntervention.value?.mode == BrainCallPolicy.MODE && AskBrainLaunch.openMirror(this, packageName, label)) {
+            return
+        }
         shownFor = null
         considerNow(packageName)
     }

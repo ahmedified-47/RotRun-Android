@@ -64,6 +64,29 @@ class BillingQuotesTest {
     }
 
     @Test
+    fun firstYearOfferIsUsedWithoutTheIntroTag() {
+        val base = offer("yearly", null, emptyList(), 249_990_000L, "base")
+        val intro = offer("yearly", "first-year", emptyList(), 99_990_000L, "fy-token")
+        val chosen = BillingQuotes.selectSubscription(Products.YEARLY, listOf(base, intro))
+        assertEquals("fy-token", chosen?.offerToken)
+        val quote = BillingQuotes.quoteFor(Products.YEARLY, listOf(base, intro))
+        assertEquals(true, quote?.introPresent)
+        assertEquals("99990000", quote?.formattedPrice)
+        assertEquals("249990000", quote?.renewalFormatted)
+        assertEquals("fy-token", quote?.offerToken)
+
+        val tagged = offer("yearly", "play-offer", listOf("first-year"), 99_990_000L, "tag-token")
+        assertEquals("tag-token", BillingQuotes.selectSubscription(Products.YEARLY, listOf(base, tagged))?.offerToken)
+
+        val seventy = offer("yearly", "first-year-70", emptyList(), 69_990_000L, "y70")
+        assertEquals("y70", BillingQuotes.selectSubscription(Products.YEARLY70, listOf(base, intro, seventy))?.offerToken)
+        val seventyQuote = BillingQuotes.quoteFor(Products.YEARLY70, listOf(base, seventy))
+        assertEquals(true, seventyQuote?.introPresent)
+        assertEquals("69990000", seventyQuote?.formattedPrice)
+        assertEquals("249990000", seventyQuote?.renewalFormatted)
+    }
+
+    @Test
     fun freeTrialIsNotAnIntro() {
         val base = offer("yearly", null, emptyList(), 59_990_000L, "base")
         val trial = offer("yearly", "trial", listOf("intro"), 0L, "trial")

@@ -113,6 +113,7 @@ class InterventionActivity : ComponentActivity() {
             intent.putExtra(EXTRA_TOKEN, it)
         }
         approvedUnlock = false
+        com.ahmed.rotrun.watch.AskBrainLaunch.cancel(this)
         if (packageName.isNotBlank()) {
             showingPackage = packageName
             com.ahmed.rotrun.watch.ShieldSession.hold(packageName)
