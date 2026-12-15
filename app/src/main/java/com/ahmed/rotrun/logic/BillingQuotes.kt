@@ -59,11 +59,13 @@ object BillingQuotes {
      * Base plan is the row with no offer id.
      * The first-year price is the offer whose id or tag is `first-year` / `first-year-70`,
      * even when Play does not also tag it `intro`. A single paid `intro` tag is the fallback.
-     * A free trial (first phase at 0) is not that price. No matching offer returns the base plan.
+     * A free trial (first phase at 0) is not that price. A blank offer id is the base plan,
+     * the same as a missing one. No matching offer returns the base plan.
+     * Choosing an offer never writes a Play grant.
      */
     fun selectSubscription(productId: String, offers: List<Offer>): Offer? {
         val preferredBase = basePlanId(productId)
-        val bases = offers.filter { it.offerId == null }
+        val bases = offers.filter { it.offerId.isNullOrBlank() }
         val base = bases.singleOrNull { preferredBase == null || it.basePlanId == preferredBase }
             ?: bases.singleOrNull()
             ?: return null
@@ -88,14 +90,14 @@ object BillingQuotes {
 
     fun quoteFor(productId: String, offers: List<Offer>): PlanQuote? {
         val preferredBase = basePlanId(productId)
-        val bases = offers.filter { it.offerId == null }
+        val bases = offers.filter { it.offerId.isNullOrBlank() }
         val base = bases.singleOrNull { preferredBase == null || it.basePlanId == preferredBase }
             ?: bases.singleOrNull()
             ?: return null
         val chosen = selectSubscription(productId, offers) ?: return null
         val basePhase = base.phases.lastOrNull() ?: return null
         val shown = chosen.phases.firstOrNull() ?: return null
-        val intro = chosen.offerId != null
+        val intro = !chosen.offerId.isNullOrBlank()
         val renewalPhase = if (intro) chosen.phases.drop(1).lastOrNull() ?: basePhase else null
         return PlanQuote(
             id = productId,

@@ -1170,7 +1170,7 @@ private fun CameoConfirm(
                 }
                 Appear(0.1f) {
                     Text(
-                        InterventionCopy.roast("note", who),
+                        CameoOffer.comparisonLine(choice.name, choice.xp, choice.yourXp),
                         color = ink,
                         fontFamily = Nunito,
                         fontWeight = FontWeight.Bold,

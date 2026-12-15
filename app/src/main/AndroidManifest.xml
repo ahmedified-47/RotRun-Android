@@ -88,9 +88,9 @@
             android:name=".icon.Grassy"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_grassy"
+            android:icon="@mipmap/ic_ios_grassy"
             android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_grassy"
+            android:roundIcon="@mipmap/ic_ios_grassy"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -101,9 +101,9 @@
             android:name=".icon.Spark"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_spark"
+            android:icon="@mipmap/ic_ios_spark"
             android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_spark"
+            android:roundIcon="@mipmap/ic_ios_spark"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -114,9 +114,9 @@
             android:name=".icon.Zen"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_zen"
+            android:icon="@mipmap/ic_ios_zen"
             android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_zen"
+            android:roundIcon="@mipmap/ic_ios_zen"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -127,9 +127,9 @@
             android:name=".icon.Scholar"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_scholar"
+            android:icon="@mipmap/ic_ios_scholar"
             android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_scholar"
+            android:roundIcon="@mipmap/ic_ios_scholar"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -140,9 +140,9 @@
             android:name=".icon.Cosmic"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_cosmic"
+            android:icon="@mipmap/ic_ios_cosmic"
             android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_cosmic"
+            android:roundIcon="@mipmap/ic_ios_cosmic"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

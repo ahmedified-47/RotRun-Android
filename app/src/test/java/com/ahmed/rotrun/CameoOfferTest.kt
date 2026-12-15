@@ -134,6 +134,18 @@ class CameoOfferTest {
             assertFalse(sentence.contains("workout"))
         }
         assertEquals(CameoOffer.confirmQuestion, "You're at 0 XP. Do you want to continue and open the app?")
+        assertEquals(
+            "It's Sara. I'm 30 XP ahead of you today — close this and catch me.",
+            CameoOffer.comparisonLine("Sara Jones", friendXp = 40, yourXp = 10),
+        )
+        assertEquals(
+            "You're 30 XP ahead of me. Don't throw it away on this app.",
+            CameoOffer.comparisonLine("Sara Jones", friendXp = 10, yourXp = 40),
+        )
+        assertEquals(
+            "We're level at 40 XP. Don't let this app be the reason I pass you.",
+            CameoOffer.comparisonLine("Sara J.", friendXp = 40, yourXp = 40),
+        )
     }
 
     @Test

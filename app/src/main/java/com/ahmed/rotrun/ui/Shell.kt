@@ -137,6 +137,35 @@ fun RotRunRoot(repo: RotRunRepository) {
             )
             }
         }
+        val paywallOpen by repo.paywallOpen.collectAsState()
+        val paywallNotice by repo.purchaseError.collectAsState()
+        var paywallPlan by remember { mutableStateOf(Products.YEARLY) }
+        val showPaywall = state.onboardingCompleted && paywallOpen && PaywallGate.shows && !state.proFor(repo.backend.userId)
+        var paywallWindow by remember { mutableStateOf(false) }
+        LaunchedEffect(showPaywall) {
+            if (!showPaywall) {
+                paywallWindow = false
+            } else {
+                delay(120)
+                paywallWindow = true
+            }
+        }
+        if (paywallWindow) {
+            PaywallPopup(onDismiss = { repo.dismissPaywall() }) {
+                GetAccessPaywall(
+                    state = state,
+                    showClose = true,
+                    onClose = { repo.dismissPaywall() },
+                    onPurchase = repo::purchase,
+                    onRestore = repo::restore,
+                    onRetry = repo::refreshBilling,
+                    selected = paywallPlan,
+                    onSelect = { paywallPlan = it },
+                    notice = paywallNotice,
+                    signedInUserId = repo.backend.userId,
+                )
+            }
+        }
     }
 }
 
@@ -178,8 +207,6 @@ private fun MainShell(repo: RotRunRepository, onEditYou: () -> Unit) {
     var focusSheet by rememberSaveable { mutableStateOf(false) }
     var audio by rememberSaveable { mutableStateOf(false) }
     var talk by rememberSaveable { mutableStateOf(false) }
-    var upgrade by rememberSaveable { mutableStateOf(false) }
-    var plan by remember { mutableStateOf(Products.YEARLY) }
     val context = LocalContext.current
     var arming by remember { mutableStateOf(repo.armingSteps()) }
     var gateUp by rememberSaveable { mutableStateOf(true) }
@@ -225,7 +252,7 @@ private fun MainShell(repo: RotRunRepository, onEditYou: () -> Unit) {
             accessAsk = true
         } else if (PaywallGate.shows && !repo.state.value.proFor(repo.backend.userId) && !PlayCatalog.purchasing.value && repo.askIntervention.value == null) {
             accessAsk = false
-            upgrade = true
+            repo.requestPaywall()
         }
     }
     LaunchedEffect(Unit) {
@@ -234,8 +261,8 @@ private fun MainShell(repo: RotRunRepository, onEditYou: () -> Unit) {
             when (pulse) {
                 UiPulse.OpenFocusChooser -> focusSheet = true
                 UiPulse.ShowAudioSlap -> audio = true
-                UiPulse.OpenPaywall -> upgrade = true
-                UiPulse.ClosePaywall -> upgrade = false
+                UiPulse.OpenPaywall -> Unit
+                UiPulse.ClosePaywall -> Unit
                 UiPulse.OpenChat -> {
                     repo.takeChatRequest()
                     talk = true
@@ -361,23 +388,6 @@ private fun MainShell(repo: RotRunRepository, onEditYou: () -> Unit) {
             talk = false
             ShieldSession.endChat()
         }
-        if (upgrade && PaywallGate.shows && !state.proFor(repo.backend.userId)) {
-            val notice by repo.purchaseError.collectAsState()
-            PaywallPopup(onDismiss = { upgrade = false }) {
-                GetAccessPaywall(
-                    state = state,
-                    showClose = true,
-                    onClose = { upgrade = false },
-                    onPurchase = repo::purchase,
-                    onRestore = repo::restore,
-                    onRetry = repo::refreshBilling,
-                    selected = plan,
-                    onSelect = { plan = it },
-                    notice = notice,
-                    signedInUserId = repo.backend.userId,
-                )
-            }
-        }
         if (batteryAsk) {
             AlertDialog(
                 onDismissRequest = repo::dismissBatteryAsk,
@@ -397,12 +407,10 @@ private fun MainShell(repo: RotRunRepository, onEditYou: () -> Unit) {
                 AudioSlap(state.cameoName.ifBlank { "a friend" }) { audio = false }
             }
         }
-        val upgradeUp = upgrade && PaywallGate.shows && !state.proFor(repo.backend.userId)
         val gateShowing = arming.isNotEmpty() && gateUp && tab == Tab.Home
-        BackHandler(enabled = audio || upgradeUp || talk || focusSheet || state.focus != null || gateShowing) {
+        BackHandler(enabled = audio || talk || focusSheet || state.focus != null || gateShowing) {
             when {
                 audio -> audio = false
-                upgradeUp -> upgrade = false
                 talk -> {
                     talk = false
                     ShieldSession.endChat()

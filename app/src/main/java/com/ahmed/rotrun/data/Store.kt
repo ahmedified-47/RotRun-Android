@@ -80,6 +80,10 @@ class RotRunRepository(context: Context) {
 
     private val _pulses = MutableSharedFlow<UiPulse>(extraBufferCapacity = 8)
     val pulses: SharedFlow<UiPulse> = _pulses.asSharedFlow()
+
+    /** Stays set until the paywall is dismissed. A SharedFlow pulse can be missed while a dialog is closing. */
+    private val _paywallOpen = MutableStateFlow(false)
+    val paywallOpen: StateFlow<Boolean> = _paywallOpen.asStateFlow()
     private var host: WeakReference<Activity>? = null
     val backend = Backend(app, this)
 
@@ -95,7 +99,7 @@ class RotRunRepository(context: Context) {
         onEntitlement = ::applyEntitlement,
         storedGrant = { _state.value.productId to _state.value.purchaseToken },
         onMessage = ::note,
-        onPurchased = { _pulses.tryEmit(UiPulse.ClosePaywall) },
+        onPurchased = { dismissPaywall() },
         sync = { purchases -> backend.syncPlayPurchases(purchases) },
     )
 
@@ -112,7 +116,14 @@ class RotRunRepository(context: Context) {
     }
 
     fun requestPaywall() {
-        if (PaywallGate.shows) _pulses.tryEmit(UiPulse.OpenPaywall)
+        if (!PaywallGate.shows) return
+        _paywallOpen.value = true
+        _pulses.tryEmit(UiPulse.OpenPaywall)
+    }
+
+    fun dismissPaywall() {
+        _paywallOpen.value = false
+        _pulses.tryEmit(UiPulse.ClosePaywall)
     }
 
     fun clearToast() {
@@ -164,6 +175,7 @@ class RotRunRepository(context: Context) {
 
     fun onForeground() {
         rollOpenDay()
+        recapFreeBlocks()
         refreshAccess()
         refreshUsage()
         loadInstalled()
@@ -819,6 +831,13 @@ class RotRunRepository(context: Context) {
                 if (list.id != exceptList) addAll(list.apps.map { it.packageName })
             }
         }
+    }
+
+    private fun recapFreeBlocks() {
+        val before = _state.value
+        if (capStoredBlocks(before) === before) return
+        update { capStoredBlocks(it) }
+        requestPaywall()
     }
 
     private fun capStoredBlocks(current: SavedState): SavedState {

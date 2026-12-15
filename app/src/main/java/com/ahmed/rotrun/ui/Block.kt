@@ -233,6 +233,7 @@ fun BlockScreen(state: SavedState, installed: List<TrackedApp>, repo: RotRunRepo
                 )
             },
             onFreeLimit = {
+                editing = null
                 repo.toast(com.ahmed.rotrun.logic.BlockRules.FREE_LIMIT_MESSAGE)
                 repo.requestPaywall()
             },
@@ -248,6 +249,7 @@ fun BlockScreen(state: SavedState, installed: List<TrackedApp>, repo: RotRunRepo
                 repo.wouldExceedFreeCap(proposed, exceptBlocker = linked, exceptList = list.id)
             },
             onFreeLimit = {
+                editingList = null
                 repo.toast(com.ahmed.rotrun.logic.BlockRules.FREE_LIMIT_MESSAGE)
                 repo.requestPaywall()
             },
@@ -498,7 +500,15 @@ private fun BlockerEditor(
                 draft = next
                 if (onSave(next)) picking = false
             },
-            exceedsCap = exceedsCap,
+            exceedsCap = { proposed ->
+                val otherModes = draft.modeApps
+                    .filterKeys { it != draft.mode }
+                    .values
+                    .flatten()
+                    .map { it.packageName }
+                    .toSet()
+                exceedsCap(proposed + otherModes)
+            },
             onUpgrade = {
                 picking = false
                 onFreeLimit()

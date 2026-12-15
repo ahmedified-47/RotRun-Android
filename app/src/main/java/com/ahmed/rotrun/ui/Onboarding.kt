@@ -246,11 +246,17 @@ fun OnboardingScreen(repo: RotRunRepository) {
         val plansAlreadyShowing = step == OnboardingStep.GetAccess || step == OnboardingStep.OneTimeOffer
         if (upgrade && PaywallGate.shows && !state.proFor(repo.backend.userId) && !plansAlreadyShowing) {
             val notice by repo.purchaseError.collectAsState()
-            PaywallPopup(onDismiss = { upgrade = false }) {
+            PaywallPopup(onDismiss = {
+                upgrade = false
+                repo.dismissPaywall()
+            }) {
                 GetAccessPaywall(
                     state = state,
                     showClose = true,
-                    onClose = { upgrade = false },
+                    onClose = {
+                        upgrade = false
+                        repo.dismissPaywall()
+                    },
                     onPurchase = repo::purchase,
                     onRestore = repo::restore,
                     onRetry = repo::refreshBilling,

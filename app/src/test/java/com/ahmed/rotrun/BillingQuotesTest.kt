@@ -2,6 +2,8 @@ package com.ahmed.rotrun
 
 import com.ahmed.rotrun.data.SavedState
 import com.ahmed.rotrun.logic.BillingQuotes
+import com.ahmed.rotrun.logic.BlockRules
+import com.ahmed.rotrun.logic.PickerSelection
 import com.ahmed.rotrun.logic.Products
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -84,6 +86,34 @@ class BillingQuotesTest {
         assertEquals(true, seventyQuote?.introPresent)
         assertEquals("69990000", seventyQuote?.formattedPrice)
         assertEquals("249990000", seventyQuote?.renewalFormatted)
+    }
+
+    @Test
+    fun aFirstYearOfferDoesNotUnlockASecondBlockedApp() {
+        val base = offer("yearly", "", emptyList(), 249_990_000L, "base")
+        val intro = offer("yearly", "first-year", emptyList(), 99_990_000L, "fy-token")
+        assertEquals("fy-token", BillingQuotes.selectSubscription(Products.YEARLY, listOf(base, intro))?.offerToken)
+        val quote = BillingQuotes.quoteFor(Products.YEARLY, listOf(base, intro))
+        assertEquals(true, quote?.introPresent)
+        assertEquals(99_990_000L, quote?.priceMicros)
+        val free = SavedState()
+        assertFalse(free.premium)
+        assertFalse(free.proFor("ahmed"))
+        val second = PickerSelection.toggle(setOf("com.instagram.android"), "com.zhiliaoapp.musically") { proposed ->
+            BlockRules.overFreeCap(emptySet(), proposed, emptySet(), premium = free.proFor("ahmed"), paywall = true)
+        }
+        assertTrue(second.capped)
+        assertEquals(setOf("com.instagram.android"), second.chosen)
+        val thrown = PickerSelection.toggle(setOf("com.instagram.android"), "com.zhiliaoapp.musically") {
+            throw IllegalStateException("gate")
+        }
+        assertTrue(thrown.capped)
+        assertEquals(setOf("com.instagram.android"), thrown.chosen)
+        val pro = PickerSelection.toggle(setOf("com.instagram.android"), "com.zhiliaoapp.musically") { proposed ->
+            BlockRules.overFreeCap(emptySet(), proposed, emptySet(), premium = true, paywall = true)
+        }
+        assertFalse(pro.capped)
+        assertEquals(setOf("com.instagram.android", "com.zhiliaoapp.musically"), pro.chosen)
     }
 
     @Test

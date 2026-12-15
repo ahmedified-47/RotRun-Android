@@ -210,6 +210,15 @@ class PlayBilling(
     }
 
     private fun publish(products: List<ProductDetails>) {
+        try {
+            publishQuotes(products)
+        } catch (error: Exception) {
+            Log.w(TAG, "catalog", error)
+            PlayCatalog.status.value = CatalogStatus.Unavailable
+        }
+    }
+
+    private fun publishQuotes(products: List<ProductDetails>) {
         details.clear()
         val quotes = LinkedHashMap<String, PlanQuote>()
         products.forEach { product ->
@@ -225,11 +234,11 @@ class PlayBilling(
                 BillingQuotes.Offer(
                     basePlanId = offer.basePlanId,
                     offerId = offer.offerId,
-                    tags = offer.offerTags,
-                    phases = offer.pricingPhases.pricingPhaseList.map { phase ->
-                        BillingQuotes.Phase(phase.priceAmountMicros, phase.formattedPrice)
+                    tags = offer.offerTags.orEmpty(),
+                    phases = offer.pricingPhases.pricingPhaseList.orEmpty().map { phase ->
+                        BillingQuotes.Phase(phase.priceAmountMicros, phase.formattedPrice.orEmpty())
                     },
-                    offerToken = offer.offerToken,
+                    offerToken = offer.offerToken.orEmpty(),
                 )
             }
             val quote = BillingQuotes.quoteFor(product.productId, offers) ?: return@forEach

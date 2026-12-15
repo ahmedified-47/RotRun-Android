@@ -63,6 +63,10 @@ object CameoOffer {
         return FriendLine(options.random(), firstName(displayName))
     }
 
+    /** The written comparison. Seed 0 of iOS `CameoLastResort.motivationLine`. */
+    fun comparisonLine(displayName: String, friendXp: Int, yourXp: Int): String =
+        linePool(displayName, friendXp, yourXp).first()
+
     enum class Confirm { Open, WalkAway }
 
     val standardModes = setOf("standard", "breathing", "mirror", "quick")
