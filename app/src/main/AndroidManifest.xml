@@ -3,15 +3,25 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" tools:node="remove" />
+    <uses-permission android:name="android.permission.USE_FINGERPRINT" tools:node="remove" />
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
 
     <queries>
         <intent>
@@ -37,10 +47,12 @@
 
     <application
         android:name=".RotRunApplication"
-        android:allowBackup="true"
-        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_rr60_default"
         android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_rr60_default_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.RotRun">
 
@@ -48,6 +60,8 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -61,9 +75,9 @@
             android:name=".icon.Default"
             android:enabled="true"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_default"
+            android:icon="@mipmap/ic_rr60_default"
             android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_default"
+            android:roundIcon="@mipmap/ic_rr60_default_round"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -74,9 +88,9 @@
             android:name=".icon.Grassy"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_grassy"
+            android:icon="@mipmap/ic_rr60_grassy"
             android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_grassy"
+            android:roundIcon="@mipmap/ic_rr60_grassy_round"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -87,9 +101,9 @@
             android:name=".icon.Spark"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_spark"
+            android:icon="@mipmap/ic_rr60_spark"
             android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_spark"
+            android:roundIcon="@mipmap/ic_rr60_spark_round"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -100,9 +114,9 @@
             android:name=".icon.Zen"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_zen"
+            android:icon="@mipmap/ic_rr60_zen"
             android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_zen"
+            android:roundIcon="@mipmap/ic_rr60_zen_round"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -113,9 +127,9 @@
             android:name=".icon.Scholar"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_scholar"
+            android:icon="@mipmap/ic_rr60_scholar"
             android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_scholar"
+            android:roundIcon="@mipmap/ic_rr60_scholar_round"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -126,9 +140,9 @@
             android:name=".icon.Cosmic"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_cosmic"
+            android:icon="@mipmap/ic_rr60_cosmic"
             android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_cosmic"
+            android:roundIcon="@mipmap/ic_rr60_cosmic_round"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -138,9 +152,11 @@
 
         <activity
             android:name=".InterventionActivity"
+            android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTop"
             android:showWhenLocked="true"
+            android:taskAffinity="com.ahmed.rotrun.intervention"
             android:turnScreenOn="true" />
 
         <service

@@ -12,7 +12,17 @@ Open `RotRun-Android` in Android Studio (compile SDK 37.2) and run the `app` con
 
 ## Premium
 
-Prices come from Google Play. Nothing is hard-coded. Product ids: `com.ahmed.rotrun.subscription.monthly`, `.yearly`, `.yearly70`, and lifetime `com.ahmed.rotrun.lifetime`. SAVE and the one-time offer percent are computed from the prices Play returns. A build with the paywall off: `rotrun.showPaywall=false` in `local.properties`.
+The release build, including Play internal testing, always shows the paywall. The paywall shows Google Play `formattedPrice` only. Until a product loads it says "Price from Google Play" and hides the percent badge. The app queries only these ids: `com.ahmed.rotrun.subscription.monthly`, `.yearly`, `.yearly70`, and lifetime `com.ahmed.rotrun.lifetime`. An intro price shows that Play price, then `then {regular}/year`. SAVE and the one-time offer percent use the live Play quote.
+
+To match the App Store, Play Console needs these base plans and intro phases. The app does not hardcode them. Monthly base plan `monthly`: A$19.99 / US$12.99, no intro. Yearly base plan `yearly` on `com.ahmed.rotrun.subscription.yearly`: A$249.99 / US$155.99, offer id `first-year` tagged `intro`, first phase A$99.99 / US$59.99 for one year, then the base plan. Yearly 70% off uses the same `yearly` base plan on `com.ahmed.rotrun.subscription.yearly70`, offer id `first-year-70` tagged `intro`, first phase A$69.99 / US$46.99 for one year, then A$249.99 / US$155.99. Lifetime purchase option `buy`: A$299 / US$199, one time, not consumed.
+
+A signed internal AAB, from the repo root, once `keystore.properties` points at the release keystore (that file stays off git):
+
+```
+./gradlew :app:bundleRelease
+```
+
+`keystore.properties` keys: `storeFile` (path relative to the repo root), `storePassword`, `keyAlias`, `keyPassword`. The AAB is `app/build/outputs/bundle/release/app-release.aab`.
 
 ## Blocking
 

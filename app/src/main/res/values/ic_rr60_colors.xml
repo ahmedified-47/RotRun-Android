@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_rr60_default_bg">#7ECEF2</color>
+    <color name="ic_rr60_grassy_bg">#6EC6EC</color>
+    <color name="ic_rr60_spark_bg">#FFB056</color>
+    <color name="ic_rr60_zen_bg">#A8D6CE</color>
+    <color name="ic_rr60_scholar_bg">#8A70D6</color>
+    <color name="ic_rr60_cosmic_bg">#1C1C4E</color>
+</resources>

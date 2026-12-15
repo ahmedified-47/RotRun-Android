@@ -6,6 +6,7 @@ import android.app.usage.UsageStatsManager
 import android.app.usage.UsageStats
 import android.content.Context
 import android.content.Intent
+import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.os.Build
@@ -17,14 +18,38 @@ import java.time.ZoneId
 
 object UsageReader {
     fun hasAccess(context: Context): Boolean {
+        val mode = usageOpsMode(context)
+        val probe = if (mode == AppOpsManager.MODE_ALLOWED) false else usageProbe(context)
+        return usageGranted(mode, probe)
+    }
+
+    private fun usageOpsMode(context: Context): Int {
         val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-        val mode = if (Build.VERSION.SDK_INT >= 29) {
+        return if (Build.VERSION.SDK_INT >= 29) {
             appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
         } else {
             @Suppress("DEPRECATION")
             appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
         }
-        return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    /**
+     * ColorOS often leaves the AppOps mode at ignored or default after the user turns
+     * Usage Access on. A successful events query is that grant. Rows for this app alone
+     * are not: the platform returns those without Usage Access, and the events query
+     * then throws SecurityException on the block watcher.
+     */
+    private fun usageProbe(context: Context): Boolean {
+        val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return false
+        val end = System.currentTimeMillis()
+        val eventsOk = quietUsage { manager.queryEvents(end - 60_000L, end) != null } == true
+        if (eventsOk) return true
+        val packages = quietUsage {
+            manager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, end - 24 * 60 * 60_000L, end)
+                .orEmpty()
+                .map { it.packageName }
+        }.orEmpty()
+        return usageProbeGranted(context.packageName, packages, eventsQuerySucceeded = false)
     }
 
     fun read(context: Context, state: SavedState): UsageSnapshot {
@@ -49,7 +74,7 @@ object UsageReader {
             val start = day.atStartOfDay(zone).toInstant().toEpochMilli()
             val end = if (offset == 0) now else day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
             val window = (end - start).coerceAtLeast(0L)
-            val aggregated = manager.queryAndAggregateUsageStats(start, end).orEmpty()
+            val aggregated = windowStats(manager, start, end, window)
             var dayTotal = 0L
             var drainTotal = 0L
             for ((pkg, stat) in aggregated) {
@@ -114,30 +139,39 @@ object UsageReader {
     }
 
     /**
-     * Package that last came to the foreground. The window is hours, not seconds:
-     * a block service often starts after the blocked app is already open, and that
-     * resume event is older than a few seconds.
+     * Package that last came to the foreground, including RotRun.
+     * Skipping this package made opening RotRun look like the previous app was still in front.
+     * The window is hours, not seconds: a block service often starts after the blocked app
+     * is already open, and that resume event is older than a few seconds.
      */
-    fun foreground(context: Context): String? {
+    fun foreground(context: Context): String? = foregroundResume(context)?.packageName
+
+    /** Last resume and when it happened. Callers compare that time with the shield. */
+    fun foregroundResume(context: Context): ForegroundResume? {
         if (!hasAccess(context)) return null
+        return quietUsage { readForeground(context) }
+    }
+
+    private fun readForeground(context: Context): ForegroundResume? {
         val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return null
         val end = System.currentTimeMillis()
-        val resume = if (Build.VERSION.SDK_INT >= 29) UsageEvents.Event.ACTIVITY_RESUMED else UsageEvents.Event.MOVE_TO_FOREGROUND
-        val events = manager.queryEvents(end - 6 * 60 * 60_000L, end)
+        val events = quietUsage { manager.queryEvents(end - 6 * 60 * 60_000L, end) }
         val event = UsageEvents.Event()
         var latest: String? = null
         var latestTime = 0L
-        while (events.hasNextEvent()) {
-            events.getNextEvent(event)
-            if (event.eventType == resume && event.timeStamp >= latestTime && event.packageName != context.packageName) {
-                latestTime = event.timeStamp
-                latest = event.packageName
+        if (events != null) {
+            while (events.hasNextEvent()) {
+                events.getNextEvent(event)
+                if (foregroundMark(event.eventType) == true && event.timeStamp >= latestTime && !event.packageName.isNullOrBlank()) {
+                    latestTime = event.timeStamp
+                    latest = event.packageName
+                }
             }
         }
-        if (latest != null) return latest
-        val stats = manager.queryUsageStats(UsageStatsManager.INTERVAL_BEST, end - 60 * 60_000L, end).orEmpty()
-        return stats.filter { it.lastTimeUsed > 0L && it.packageName != context.packageName }
-            .maxByOrNull { it.lastTimeUsed }?.packageName
+        if (latest != null) return ForegroundResume(latest, latestTime)
+        val stats = quietUsage { manager.queryUsageStats(UsageStatsManager.INTERVAL_BEST, end - 60 * 60_000L, end) }.orEmpty()
+        val stat = stats.filter { it.lastTimeUsed > 0L && it.packageName.isNotBlank() }.maxByOrNull { it.lastTimeUsed }
+        return stat?.let { ForegroundResume(it.packageName, it.lastTimeUsed) }
     }
 
     /**
@@ -146,14 +180,22 @@ object UsageReader {
      */
     fun installedApps(context: Context): List<TrackedApp> {
         val hidden = safetyPackages(context)
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        return resolve(context, intent)
-            .mapNotNull { info ->
-                val packageName = info.activityInfo?.packageName ?: return@mapNotNull null
-                if (packageName in hidden) return@mapNotNull null
-                val label = info.loadLabel(context.packageManager).toString().ifBlank { return@mapNotNull null }
+        val fromLauncher = runCatching {
+            val launcher = context.getSystemService(LauncherApps::class.java)
+            launcher.getActivityList(null, Process.myUserHandle()).map { activity ->
+                val packageName = activity.componentName.packageName
+                val label = activity.label?.toString()?.ifBlank { null } ?: label(context, packageName)
                 TrackedApp(packageName, label)
             }
+        }.getOrDefault(emptyList())
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val fromQuery = resolve(context, intent).mapNotNull { info ->
+            val packageName = info.activityInfo?.packageName ?: return@mapNotNull null
+            val label = info.loadLabel(context.packageManager).toString().ifBlank { label(context, packageName) }
+            TrackedApp(packageName, label)
+        }
+        return (fromLauncher + fromQuery)
+            .filter { it.packageName !in hidden && it.label.isNotBlank() }
             .distinctBy { it.packageName }
             .sortedBy { it.label.lowercase() }
     }
@@ -190,15 +232,36 @@ object UsageReader {
     private fun visibleMillis(stat: UsageStats): Long =
         if (Build.VERSION.SDK_INT >= 29) stat.totalTimeVisible else 0L
 
+    /**
+     * Prefer the aggregated day. ColorOS often returns an empty aggregate while
+     * INTERVAL_BEST or INTERVAL_DAILY still has the rows, so fall back to those.
+     */
+    private fun windowStats(manager: UsageStatsManager, start: Long, end: Long, window: Long): Map<String, UsageStats> {
+        val aggregated = runCatching { manager.queryAndAggregateUsageStats(start, end) }.getOrNull().orEmpty()
+        if (aggregated.any { (_, stat) -> countedSampleMillis(stat.totalTimeInForeground, visibleMillis(stat), window) > 0L }) {
+            return aggregated
+        }
+        val rows = runCatching { manager.queryUsageStats(UsageStatsManager.INTERVAL_BEST, start, end) }.getOrNull().orEmpty()
+            .ifEmpty { runCatching { manager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, end) }.getOrNull().orEmpty() }
+        if (rows.isEmpty()) return aggregated
+        return rows.groupBy { it.packageName }.mapValues { (_, stats) ->
+            stats.maxBy { maxOf(it.totalTimeInForeground, visibleMillis(it)) }
+        }
+    }
+
     fun todaySeconds(context: Context, packageName: String): Long {
         if (!hasAccess(context)) return 0L
+        return quietUsage { readTodaySeconds(context, packageName) } ?: 0L
+    }
+
+    private fun readTodaySeconds(context: Context, packageName: String): Long {
         val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return 0L
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now()
         val start = today.atStartOfDay(zone).toInstant().toEpochMilli()
         val end = System.currentTimeMillis()
         val window = (end - start).coerceAtLeast(0L)
-        val aggregated = manager.queryAndAggregateUsageStats(start, end)[packageName]?.let { stat ->
+        val aggregated = windowStats(manager, start, end, window)[packageName]?.let { stat ->
             countedSampleMillis(stat.totalTimeInForeground, visibleMillis(stat), window) / 1000L
         } ?: 0L
         val live = foregroundSeconds(eventMarks(manager, start, end), start, end, "")[packageName] ?: 0L
@@ -221,20 +284,19 @@ object UsageReader {
         days: MutableSet<LocalDate>,
         today: LocalDate,
     ) {
-        val events = manager.queryEvents(start, end)
+        val events = quietUsage { manager.queryEvents(start, end) } ?: return
         val event = UsageEvents.Event()
         val open = HashMap<String, Long>()
-        val resume = if (Build.VERSION.SDK_INT >= 29) UsageEvents.Event.ACTIVITY_RESUMED else UsageEvents.Event.MOVE_TO_FOREGROUND
-        val pause = if (Build.VERSION.SDK_INT >= 29) UsageEvents.Event.ACTIVITY_PAUSED else UsageEvents.Event.MOVE_TO_BACKGROUND
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
             if (event.packageName == own) continue
-            when (event.eventType) {
-                resume -> open[event.packageName] = event.timeStamp
-                pause -> {
+            when (foregroundMark(event.eventType)) {
+                true -> open[event.packageName] = event.timeStamp
+                false -> {
                     val began = open.remove(event.packageName) ?: continue
                     addSpan(began, event.timeStamp, zone, today, hourlyToday, hourlyAll, days)
                 }
+                null -> Unit
             }
         }
     }
@@ -265,7 +327,7 @@ object UsageReader {
     }
 
     private fun countPickups(manager: UsageStatsManager, start: Long, end: Long, own: String): Int {
-        val events = manager.queryEvents(start, end)
+        val events = quietUsage { manager.queryEvents(start, end) } ?: return 0
         val event = UsageEvents.Event()
         var keyguard = 0
         var interactive = 0
@@ -321,6 +383,9 @@ internal fun countedSampleMillis(foreground: Long, visible: Long, windowMillis: 
 
 internal data class ForegroundMark(val packageName: String, val timeMillis: Long, val resumed: Boolean)
 
+/** Last activity resume. [atMillis] is compared with the time a shield was shown. */
+data class ForegroundResume(val packageName: String, val atMillis: Long)
+
 /**
  * Foreground time inside the window. Only one package is in the foreground, so the
  * next app's resume closes the previous one. Extra pauses do not start another
@@ -368,23 +433,83 @@ internal fun foregroundSeconds(marks: List<ForegroundMark>, windowStart: Long, w
     return totals
 }
 
+/**
+ * True when AppOps says allowed, or when [usageProbeGranted] already confirmed the grant.
+ * ColorOS reports ignored or default after the user grants Usage Access.
+ */
+internal fun usageGranted(appOpsMode: Int, probeHasRows: Boolean): Boolean =
+    appOpsMode == AppOpsManager.MODE_ALLOWED || probeHasRows
+
+/**
+ * Own-package rows come back without Usage Access. Another package, or an events
+ * query that returned instead of throwing, is the grant the block watcher can use.
+ */
+internal fun usageProbeGranted(ownPackage: String, statPackages: List<String>, eventsQuerySucceeded: Boolean): Boolean {
+    if (eventsQuerySucceeded) return true
+    return statPackages.any { it.isNotBlank() && it != ownPackage }
+}
+
+/** Usage Access denial throws. The block watcher must keep running. */
+internal inline fun <T> quietUsage(block: () -> T): T? = try {
+    block()
+} catch (_: SecurityException) {
+    null
+}
+
+/** Resume and pause, including the legacy types ColorOS still emits. */
+internal fun foregroundMark(eventType: Int): Boolean? = when (eventType) {
+    UsageEvents.Event.ACTIVITY_RESUMED, UsageEvents.Event.MOVE_TO_FOREGROUND -> true
+    UsageEvents.Event.ACTIVITY_PAUSED, UsageEvents.Event.MOVE_TO_BACKGROUND -> false
+    else -> null
+}
+
 private fun eventMarks(manager: UsageStatsManager, start: Long, end: Long): List<ForegroundMark> {
-    val events = manager.queryEvents(start, end)
+    val events = quietUsage { manager.queryEvents(start, end) } ?: return emptyList()
     val event = UsageEvents.Event()
     val marks = mutableListOf<ForegroundMark>()
-    val resume = if (Build.VERSION.SDK_INT >= 29) UsageEvents.Event.ACTIVITY_RESUMED else UsageEvents.Event.MOVE_TO_FOREGROUND
-    val pause = if (Build.VERSION.SDK_INT >= 29) UsageEvents.Event.ACTIVITY_PAUSED else UsageEvents.Event.MOVE_TO_BACKGROUND
     while (events.hasNextEvent()) {
         events.getNextEvent(event)
-        val resumed = when (event.eventType) {
-            resume -> true
-            pause -> false
-            else -> continue
-        }
+        val resumed = foregroundMark(event.eventType) ?: continue
         val name = event.packageName ?: continue
         marks += ForegroundMark(name, event.timeStamp, resumed)
     }
     return marks
+}
+
+/**
+ * Home figures to draw after a refresh.
+ * A missing, failed, or all-zero read keeps the last measured numbers so the screen
+ * does not flash empty. A positive new figure replaces that field.
+ */
+internal fun mergeHomeUsage(current: UsageSnapshot, next: UsageSnapshot): UsageSnapshot {
+    if (!next.authorized) return if (current.authorized) current else next
+    if (!current.authorized) return next
+    val today = next.todaySeconds.takeIf { it > 0L } ?: current.todaySeconds
+    val drain = next.drainSeconds.takeIf { it > 0L } ?: current.drainSeconds
+    val pickups = next.pickups.takeIf { it > 0 } ?: current.pickups
+    val avg = next.avgSeconds.takeIf { it > 0L } ?: current.avgSeconds
+    val offenders = next.offenders.filter { it.seconds > 0L }.ifEmpty { current.offenders }
+    val week = when {
+        next.week.any { it.seconds > 0L } -> next.week
+        current.week.any { it.seconds > 0L } -> current.week
+        else -> next.week
+    }
+    val hourlyToday = if (next.hourlyToday.any { it > 0f }) next.hourlyToday else current.hourlyToday
+    val hourlyAvg = if (next.hourlyAvg.any { it > 0f }) next.hourlyAvg else current.hourlyAvg
+    return next.copy(
+        authorized = true,
+        todaySeconds = today,
+        drainSeconds = drain,
+        pickups = pickups,
+        avgSeconds = avg,
+        diffPercent = Scoring.diffPercent(today, avg),
+        belowAverage = today <= avg,
+        aheadOfPace = Scoring.aheadOfPace(today, avg),
+        offenders = offenders,
+        hourlyToday = hourlyToday,
+        hourlyAvg = hourlyAvg,
+        week = week,
+    )
 }
 
 /** Today's rows only, summed when the platform splits the day into more than one record. */
