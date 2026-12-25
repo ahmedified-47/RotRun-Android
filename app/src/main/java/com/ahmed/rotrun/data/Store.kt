@@ -5,6 +5,9 @@ import android.content.Context
 import com.ahmed.rotrun.billing.PlayBilling
 import com.ahmed.rotrun.icon.LauncherIcons
 import com.ahmed.rotrun.logic.BlockRules
+import com.ahmed.rotrun.logic.BrainHealthLevel
+import com.ahmed.rotrun.logic.Lockout
+import com.ahmed.rotrun.logic.ShieldKind
 import com.ahmed.rotrun.logic.PaywallGate
 import com.ahmed.rotrun.logic.Products
 import com.ahmed.rotrun.logic.Scoring
@@ -151,7 +154,7 @@ class RotRunRepository(context: Context) {
                 backend.syncScreenTime(snapshot)
                 backend.syncStreak(_state.value)
                 if (snapshot.authorized) {
-                    val xp = Scoring.dailyXp((snapshot.todaySeconds / 60).toInt(), _state.value.goalHours * 60, _state.value.askBrainCount, _state.value.ransomDebit)
+                    val xp = Scoring.dailyXp((snapshot.todaySeconds / 60).toInt(), _state.value.goalHours * 60, _state.value.askBrainCount, _state.value.ransomDebit, _state.value.recoveryXp)
                     backend.syncXp(xp, "You")
                 }
             }
@@ -316,12 +319,26 @@ class RotRunRepository(context: Context) {
 
     fun endFocus() {
         val had = _state.value.focus != null
+        val before = _state.value.recoveryXp
         update { expireFocus(it, force = true) }
         if (had) toast("Focus ended")
+        afterRecovery(before)
     }
 
     fun maybeExpireFocus() {
+        val session = _state.value.focus ?: return
+        val target = session.targetMinutes ?: return
+        if (System.currentTimeMillis() - session.startedAt < target * 60_000L) return
+        val before = _state.value.recoveryXp
         update { expireFocus(it, force = false) }
+        afterRecovery(before)
+    }
+
+    private fun afterRecovery(before: Int) {
+        if (_state.value.recoveryXp <= before) return
+        toast("+${Lockout.RECOVERY_XP} XP · brain recovered")
+        quietAt = 0L
+        refreshUsage()
     }
 
     fun chargeAskBrain(token: Long) {
@@ -337,6 +354,10 @@ class RotRunRepository(context: Context) {
     }
 
     fun grantUnlock(minutes: Int): Boolean {
+        if (lockedOut()) {
+            toast("Brain Health is at 0%. No unlocks until it recovers.")
+            return false
+        }
         if (_state.value.focus != null) return false
         val until = System.currentTimeMillis() + minutes * 60_000L
         update { it.copy(unlockUntil = until) }
@@ -397,6 +418,63 @@ class RotRunRepository(context: Context) {
         return styles.randomOrNull()
     }
 
+    /** Current Brain Health, or null while usage access is off. */
+    fun health(): Int? {
+        val current = _state.value
+        val usage = _usage.value
+        return Scoring.shownHealth(usage.authorized, usage.drainSeconds, current.focusMinutesToday(), BrainHealthLevel.fromLabel(current.brainHealth))
+    }
+
+    /** True while the 0% lockout toggle is on and Brain Health sits at 0%. */
+    fun lockedOut(): Boolean {
+        val current = _state.value
+        if (!current.zeroLockout) return false
+        refreshQuietly()
+        maybeExpireFocus()
+        return Lockout.active(_state.value.zeroLockout, health())
+    }
+
+    fun shieldKind(): ShieldKind {
+        val focus = _state.value.focus
+        return when {
+            lockedOut() -> if (focus?.recovery == true) ShieldKind.Recovering else ShieldKind.Lockout
+            focus != null -> ShieldKind.Focus
+            else -> ShieldKind.Blocked
+        }
+    }
+
+    fun setZeroLockout(on: Boolean) = update { it.copy(zeroLockout = on, focusRecovery = if (on) it.focusRecovery else false) }
+
+    fun setFocusRecovery(on: Boolean) = update { it.copy(focusRecovery = on && it.zeroLockout) }
+
+    fun startRecoveryFocus(): Boolean {
+        val current = _state.value
+        if (!current.zeroLockout || !current.focusRecovery || current.focus != null) return false
+        val session = FocusSession(
+            startedAt = System.currentTimeMillis(),
+            targetMinutes = Lockout.RECOVERY_MINUTES,
+            legendary = false,
+            scope = "brainrot",
+            recovery = true,
+        )
+        update { it.copy(focus = session) }
+        toast("Recovery Focus started · ${Lockout.RECOVERY_MINUTES}m")
+        return true
+    }
+
+    @Volatile
+    private var quietAt = 0L
+
+    /** Keeps Brain Health fresh for the services without the backend sync refreshUsage does. */
+    private fun refreshQuietly() {
+        val now = System.currentTimeMillis()
+        if (now - quietAt < 60_000L) return
+        quietAt = now
+        scope.launch {
+            _usage.value = withContext(Dispatchers.Default) { UsageReader.read(app, _state.value) }
+        }
+    }
+
     fun isBlocked(packageName: String, safety: Set<String>): Boolean {
         val current = _state.value
         val excluded = current.excluded.map { it.packageName }.toSet()
@@ -421,8 +499,9 @@ class RotRunRepository(context: Context) {
         val focus = current.focus?.let {
             BlockRules.FocusGate(allApps = it.scope != "brainrot", brainrot = brickPackages(current))
         }
+        val lockout = if (lockedOut()) allowed else null
         val nowMillis = System.currentTimeMillis()
-        val seconds = if (focus == null && packageName !in safety && packageName !in excluded && nowMillis >= current.unlockUntil) {
+        val seconds = if (lockout == null && focus == null && packageName !in safety && packageName !in excluded && nowMillis >= current.unlockUntil) {
             UsageReader.todaySeconds(app, packageName)
         } else {
             0L
@@ -432,6 +511,7 @@ class RotRunRepository(context: Context) {
             safety = safety,
             excluded = excluded,
             focus = focus,
+            lockout = lockout,
             unlockUntil = current.unlockUntil,
             nowMillis = nowMillis,
             now = ZonedDateTime.now(),
@@ -497,7 +577,7 @@ class RotRunRepository(context: Context) {
         val streak = Scoring.nextOpenStreak(current.lastOpenDay, current.streak, today, yesterday)
         var next = current.copy(streak = streak, longestStreak = maxOf(current.longestStreak, streak), lastOpenDay = today)
         if (next.xpDay != today) {
-            next = next.copy(xpDay = today, askBrainCount = 0, ransomDebit = 0)
+            next = next.copy(xpDay = today, askBrainCount = 0, ransomDebit = 0, recoveryXp = 0)
         }
         return next
     }
@@ -520,7 +600,8 @@ class RotRunRepository(context: Context) {
         val day = Scoring.dayKey()
         val map = current.focusMinutesByDay.toMutableMap()
         map[day] = (map[day] ?: 0) + creditMinutes
-        return current.copy(focus = null, focusMinutesByDay = map)
+        val bonus = if (Lockout.recoveryEarned(current.focusRecovery, session.recovery, creditMinutes)) Lockout.RECOVERY_XP else 0
+        return current.copy(focus = null, focusMinutesByDay = map, recoveryXp = current.recoveryXp + bonus)
     }
 
     private fun publishWidget() {
@@ -599,6 +680,9 @@ class RotRunRepository(context: Context) {
         put("askBrainCount", state.askBrainCount)
         put("ransomDebit", state.ransomDebit)
         put("xpDay", state.xpDay)
+        put("zeroLockout", state.zeroLockout)
+        put("focusRecovery", state.focusRecovery)
+        put("recoveryXp", state.recoveryXp)
         put("focusMinutesByDay", JSONObject(state.focusMinutesByDay.mapValues { it.value }))
         put("appLists", JSONArray().apply { state.appLists.forEach { put(encodeList(it)) } })
         put("blockers", JSONArray().apply { state.blockers.forEach { put(encodeBlocker(it)) } })
@@ -660,6 +744,9 @@ class RotRunRepository(context: Context) {
             askBrainCount = json.optInt("askBrainCount"),
             ransomDebit = json.optInt("ransomDebit"),
             xpDay = json.optString("xpDay"),
+            zeroLockout = json.optBoolean("zeroLockout"),
+            focusRecovery = json.optBoolean("focusRecovery"),
+            recoveryXp = json.optInt("recoveryXp"),
             focusMinutesByDay = json.optJSONObject("focusMinutesByDay").toIntMap(),
             appLists = lists,
             blockers = blockers,
@@ -671,6 +758,7 @@ class RotRunRepository(context: Context) {
                     targetMinutes = if (it.has("targetMinutes") && !it.isNull("targetMinutes")) it.optInt("targetMinutes") else null,
                     legendary = it.optBoolean("legendary"),
                     scope = it.optString("scope", "all"),
+                    recovery = it.optBoolean("recovery"),
                 )
             },
             playGamesConnected = json.optBoolean("playGamesConnected"),
@@ -750,6 +838,7 @@ private fun encodeFocus(session: FocusSession) = JSONObject()
     .put("startedAt", session.startedAt)
     .put("legendary", session.legendary)
     .put("scope", session.scope)
+    .put("recovery", session.recovery)
     .apply { if (session.targetMinutes != null) put("targetMinutes", session.targetMinutes) }
 
 private fun JSONArray?.toApps(): List<TrackedApp> {

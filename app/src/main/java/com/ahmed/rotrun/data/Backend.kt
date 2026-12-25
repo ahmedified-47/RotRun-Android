@@ -595,7 +595,7 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
             .put("caught_doomscrolling", false)
             .put("leaderboard", "unknown")
         if (usage.authorized) {
-            val xp = Scoring.dailyXp((usage.todaySeconds / 60).toInt(), state.goalHours * 60, state.askBrainCount, state.ransomDebit)
+            val xp = Scoring.dailyXp((usage.todaySeconds / 60).toInt(), state.goalHours * 60, state.askBrainCount, state.ransomDebit, state.recoveryXp)
             objectJson.put("xp", xp)
             if (health != null) objectJson.put("brain_health", health)
             objectJson.put("screen_time_today_min", usage.todaySeconds / 60)

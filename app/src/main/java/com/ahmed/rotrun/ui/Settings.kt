@@ -55,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -71,6 +72,7 @@ import com.ahmed.rotrun.R
 import com.ahmed.rotrun.icon.LauncherIcons
 import com.ahmed.rotrun.data.DeviceAccessReader
 import com.ahmed.rotrun.data.RotRunRepository
+import com.ahmed.rotrun.logic.Lockout
 import com.ahmed.rotrun.data.SavedState
 import com.ahmed.rotrun.data.TrackedApp
 import com.ahmed.rotrun.data.iconStreak
@@ -341,7 +343,38 @@ private fun BrainHealthPage(state: SavedState, repo: RotRunRepository, onBack: (
                     Text(level.restoreCopy, color = chrome.muted, fontSize = 13.sp)
                 }
             }
+            Text("At 0%", color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(chrome.card)) {
+                LockoutToggle(
+                    "0% Hard Lockout",
+                    "When Brain Health hits 0%, blocked apps stay locked. No Ask my brain, no temporary unlocks.",
+                    state.zeroLockout,
+                    enabled = true,
+                ) { repo.setZeroLockout(it) }
+                Hairline()
+                LockoutToggle(
+                    "Focus Mode Recovery",
+                    "Finish ${Lockout.RECOVERY_MINUTES} minutes of Focus Mode to earn +${Lockout.RECOVERY_XP} XP, lift Brain Health above 0% and unlock.",
+                    state.focusRecovery && state.zeroLockout,
+                    enabled = state.zeroLockout,
+                ) { repo.setFocusRecovery(it) }
+            }
         }
+    }
+}
+
+@Composable
+private fun LockoutToggle(title: String, detail: String, on: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
+    val chrome = rot()
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).then(if (enabled) Modifier else Modifier.alpha(0.45f)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, color = chrome.ink, fontWeight = FontWeight.Bold)
+            Text(detail, color = chrome.muted, fontSize = 13.sp)
+        }
+        GreenSwitch(on) { if (enabled) change(it) }
     }
 }
 
@@ -386,9 +419,9 @@ private fun StylesPage(state: SavedState, repo: RotRunRepository, onBack: () -> 
         Text("Turn on the styles you want. Let your brain pick one at random.", color = chrome.muted, modifier = Modifier.padding(horizontal = 20.dp))
         StyleToggle("Standard Dialogue", "Chat with your brain", state.standardDialogue) { value -> repo.update { it.copy(standardDialogue = value) } }
         StyleToggle("Breathing Exercise", "4-2-4 then a question", state.breathingExercise) { value -> repo.update { it.copy(breathingExercise = value) } }
-        StyleToggle("Mirror Mode", "FaceTime from your brain, requires camera", state.mirrorMode) { value -> repo.update { it.copy(mirrorMode = value) } }
+        StyleToggle("Mirror Mode", "A video call from your brain, uses the front camera", state.mirrorMode) { value -> repo.update { it.copy(mirrorMode = value) } }
         StyleToggle("Quick Check", "Need this? Then how long?", state.quickCheck) { value -> repo.update { it.copy(quickCheck = value) } }
-        StyleToggle("Friend cameo", "A roast from a Game Center friend, when they sent you one today", state.friendCameo) { value -> repo.update { it.copy(friendCameo = value) } }
+        StyleToggle("Friend cameo", "A roast from a friend, when they sent you one today", state.friendCameo) { value -> repo.update { it.copy(friendCameo = value) } }
     }
 }
 

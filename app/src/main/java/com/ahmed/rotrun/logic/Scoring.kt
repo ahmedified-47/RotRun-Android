@@ -115,10 +115,11 @@ object Scoring {
         else -> "Time to unplug"
     }
 
-    fun dailyXp(screenMinutes: Int, goalMinutes: Int, askBrainCount: Int, ransomDebit: Int = 0): Int {
+    /** [bonus] (Focus recovery XP) lands after the floor so a deep-red day still shows the recovery. */
+    fun dailyXp(screenMinutes: Int, goalMinutes: Int, askBrainCount: Int, ransomDebit: Int = 0, bonus: Int = 0): Int {
         val delta = goalMinutes.coerceAtLeast(0) - screenMinutes.coerceAtLeast(0)
         val screenXp = if (delta >= 0) delta * 10 else delta * 15
-        return (screenXp - 20 * askBrainCount.coerceAtLeast(0) - ransomDebit.coerceAtLeast(0)).coerceAtLeast(0)
+        return (screenXp - 20 * askBrainCount.coerceAtLeast(0) - ransomDebit.coerceAtLeast(0)).coerceAtLeast(0) + bonus.coerceAtLeast(0)
     }
 
     fun rank(score: Int): BrainRank = when (score.coerceAtLeast(0)) {

@@ -94,6 +94,7 @@ data class FocusSession(
     val targetMinutes: Int?,
     val legendary: Boolean,
     val scope: String,
+    val recovery: Boolean = false,
 )
 
 data class SavedState(
@@ -135,6 +136,9 @@ data class SavedState(
     val askBrainCount: Int = 0,
     val ransomDebit: Int = 0,
     val xpDay: String = "",
+    val zeroLockout: Boolean = false,
+    val focusRecovery: Boolean = false,
+    val recoveryXp: Int = 0,
     val focusMinutesByDay: Map<String, Int> = emptyMap(),
     val appLists: List<AppList> = emptyList(),
     val blockers: List<Blocker> = emptyList(),

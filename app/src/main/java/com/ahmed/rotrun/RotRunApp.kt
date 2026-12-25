@@ -88,7 +88,7 @@ class InterventionActivity : ComponentActivity() {
             com.ahmed.rotrun.watch.BlockAccessibilityService.dismiss()
             com.ahmed.rotrun.watch.BlockWatchService.dismiss()
         }
-        if (mode != "shield") RotRunGraph.repo.chargeAskBrain(token)
+        if (mode != "shield" && !RotRunGraph.repo.lockedOut()) RotRunGraph.repo.chargeAskBrain(token)
         setContent {
             RotRunTheme {
             androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
@@ -100,7 +100,9 @@ class InterventionActivity : ComponentActivity() {
                     onDismiss = { goHome() },
                     onUnlock = { minutes ->
                         if (!RotRunGraph.repo.grantUnlock(minutes)) {
-                            RotRunGraph.repo.toast("Unlock waits until Focus ends")
+                            if (RotRunGraph.repo.state.value.focus != null && !RotRunGraph.repo.lockedOut()) {
+                                RotRunGraph.repo.toast("Unlock waits until Focus ends")
+                            }
                         } else {
                             com.ahmed.rotrun.watch.ShieldSession.markOpened(packageName)
                             com.ahmed.rotrun.watch.BlockAccessibilityService.dismiss()

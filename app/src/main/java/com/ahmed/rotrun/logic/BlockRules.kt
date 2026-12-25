@@ -32,6 +32,7 @@ object BlockRules {
         }
     }
 
+    /** [lockout] is every listed app while the 0% lockout holds; temporary unlocks do not apply to it. */
     fun isBlocked(
         packageName: String,
         safety: Set<String>,
@@ -42,8 +43,10 @@ object BlockRules {
         now: ZonedDateTime,
         usageSeconds: Long,
         windows: List<Window>,
+        lockout: Set<String>? = null,
     ): Boolean {
         if (packageName in safety || packageName in excluded) return false
+        if (lockout != null && packageName in lockout) return true
         if (focus != null) return if (focus.allApps) true else packageName in focus.brainrot
         if (nowMillis < unlockUntil) return false
         return windows.any { window ->

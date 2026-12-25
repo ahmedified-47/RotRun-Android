@@ -200,7 +200,7 @@ private fun Leaderboard(state: SavedState, screenMinutes: Int?, repo: RotRunRepo
 @Composable
 private fun LeaderboardBody(state: SavedState, screenMinutes: Int?, repo: RotRunRepository) {
     var friends by remember { mutableStateOf(false) }
-    val xp = screenMinutes?.let { Scoring.dailyXp(it, state.goalHours * 60, state.askBrainCount, state.ransomDebit) }
+    val xp = screenMinutes?.let { Scoring.dailyXp(it, state.goalHours * 60, state.askBrainCount, state.ransomDebit, state.recoveryXp) }
     var rows by remember { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
     LaunchedEffect(xp, repo.backend.signedIn) {
         val score = xp ?: return@LaunchedEffect
