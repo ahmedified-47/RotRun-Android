@@ -40,6 +40,8 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.repeatOnLifecycle
+import com.ahmed.rotrun.logic.FriendRequests
 import com.ahmed.rotrun.logic.BoardSnapshot
 import com.ahmed.rotrun.logic.DailyBoard
 import com.ahmed.rotrun.logic.RankedXp
@@ -78,6 +80,7 @@ import com.ahmed.rotrun.logic.BrainHealthLevel
 import com.ahmed.rotrun.logic.Scoring
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -275,30 +278,63 @@ private fun ColumnScope.LeaderboardBody(
     var scope by remember { mutableStateOf(BoardScope.Daily) }
     val day = Scoring.dayKey()
     var graph by remember { mutableStateOf<com.ahmed.rotrun.logic.FriendGraph?>(null) }
+    // Requests with an accept or decline in flight. They stay off screen even if an older read still has them.
+    var answering by remember { mutableStateOf(emptySet<String>()) }
+    val shownGraph = graph?.let { FriendRequests.hide(it, answering) }
     var friendNote by remember { mutableStateOf<String?>(null) }
     var inviteDraft by remember { mutableStateOf("") }
     var friendTarget by remember { mutableStateOf<RankedXp?>(null) }
     val friendLoads = remember { java.util.concurrent.atomic.AtomicInteger(0) }
-    fun reloadFriends() {
+    fun reloadFriends(writeCameo: Boolean = true) {
         val ticket = friendLoads.incrementAndGet()
         CoroutineScope(Dispatchers.IO).launch {
-            val yours = repo.shownDailyXp()
             val loaded = repo.backend.loadFriendGraph()
-            if (loaded != null) repo.backend.rememberFriendCameo(loaded, yours)
             withContext(Dispatchers.Main) {
                 if (ticket != friendLoads.get()) return@withContext
-                if (loaded != null) {
-                    graph = loaded
-                } else if (friendNote.isNullOrBlank()) {
-                    friendNote = "Friends aren't available yet."
+                if (loaded != null) graph = loaded
+                friendNote = FriendRequests.noteAfterReload(friendNote, loaded != null)
+            }
+            if (loaded != null && writeCameo) repo.backend.rememberFriendCameo(loaded, repo.shownDailyXp())
+        }
+    }
+    fun respondTo(record: com.ahmed.rotrun.logic.FriendshipRecord, accept: Boolean) {
+        val id = record.id
+        answering = answering + id
+        friendLoads.incrementAndGet()
+        CoroutineScope(Dispatchers.IO).launch {
+            val failure = repo.backend.setFriendStatus(id, if (accept) "accepted" else "declined")
+            withContext(Dispatchers.Main) {
+                answering = answering - id
+                if (failure == null) {
+                    graph = graph?.let { current ->
+                        current.copy(
+                            records = if (accept) FriendRequests.accepted(current.records, id) else FriendRequests.removed(current.records, id),
+                        )
+                    }
                 }
+                // On failure the row was only hidden, so un-hiding it is the rollback.
+                friendNote = failure
+                reloadFriends()
             }
         }
     }
-    fun dropRequest(id: String) {
-        friendLoads.incrementAndGet()
-        val current = graph ?: return
-        graph = current.copy(records = current.records.filterNot { it.id == id })
+    fun respondToId(id: String, accept: Boolean) {
+        val record = FriendRequests.byId(id, FriendRequests.hide(graph?.records.orEmpty(), answering))
+        if (record == null) {
+            friendNote = FriendRequests.goneNote
+            reloadFriends()
+        } else {
+            respondTo(record, accept)
+        }
+    }
+    fun respondToPlayer(me: String, other: String, accept: Boolean) {
+        val record = FriendRequests.respondTarget(me, other, FriendRequests.hide(graph?.records.orEmpty(), answering))
+        if (record == null) {
+            friendNote = FriendRequests.goneNote
+            reloadFriends()
+        } else {
+            respondTo(record, accept)
+        }
     }
     fun reload() {
         refreshing = true
@@ -321,6 +357,17 @@ private fun ColumnScope.LeaderboardBody(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         reload()
         reloadFriends()
+    }
+    // A request the other person answered on their phone has to leave this screen without a manual refresh.
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner, repo.backend.signedIn) {
+        if (!repo.backend.signedIn) return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                delay(FriendRequests.pollMillis)
+                reloadFriends(writeCameo = false)
+            }
+        }
     }
     val reduce = reduceMotion()
     val trophy = remember { androidx.compose.animation.core.Animatable(if (reduce) 1f else 0.72f) }
@@ -361,7 +408,7 @@ private fun ColumnScope.LeaderboardBody(
     if (scope == BoardScope.Friends) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             FriendsBoard(
-                graph = graph,
+                graph = shownGraph,
                 note = friendNote,
                 draft = inviteDraft,
                 signedIn = repo.backend.signedIn,
@@ -374,18 +421,13 @@ private fun ColumnScope.LeaderboardBody(
                     inviteDraft = ""
                     CoroutineScope(Dispatchers.IO).launch {
                         val message = repo.backend.addFriendByCode(typed)
-                        withContext(Dispatchers.Main) { friendNote = message }
-                        reloadFriends()
+                        withContext(Dispatchers.Main) {
+                            friendNote = message
+                            reloadFriends()
+                        }
                     }
                 },
-                onRespond = { id, accept ->
-                    if (!accept) dropRequest(id)
-                    CoroutineScope(Dispatchers.IO).launch {
-                        val message = repo.backend.setFriendStatus(id, if (accept) "accepted" else "declined")
-                        withContext(Dispatchers.Main) { friendNote = message }
-                        reloadFriends()
-                    }
-                },
+                onRespond = { id, accept -> respondToId(id, accept) },
                 onOpen = { row -> if (row.you) onEditYou() else friendTarget = row },
                 repo = repo,
                 onEditYou = onEditYou,
@@ -409,25 +451,17 @@ private fun ColumnScope.LeaderboardBody(
                 board.message?.let {
                     Text(it, color = BoardMuted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textAlign = TextAlign.Center)
                 }
+                friendNote?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, color = BoardInk.copy(alpha = 0.8f), fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textAlign = TextAlign.Center)
+                }
             }
         }
     }
     friendTarget?.let { row ->
         val meId = graph?.yourUserId?.takeIf { it.isNotBlank() } ?: repo.backend.userId.orEmpty()
-        val openRecords = com.ahmed.rotrun.logic.FriendCameoPick.withoutDeclined(graph?.records.orEmpty())
-        val openState = com.ahmed.rotrun.logic.FriendCameoPick.actionState(meId, row.userId, openRecords)
-        val openedOnRequest = remember(row.userId) {
-            openState == com.ahmed.rotrun.logic.FriendActionState.Pending ||
-                openState == com.ahmed.rotrun.logic.FriendActionState.Incoming
-        }
-        LaunchedEffect(openState) {
-            if (openedOnRequest &&
-                openState != com.ahmed.rotrun.logic.FriendActionState.Pending &&
-                openState != com.ahmed.rotrun.logic.FriendActionState.Incoming
-            ) {
-                friendTarget = null
-            }
-        }
+        // State follows the live graph, so a request the other person answered turns back into Add while open.
+        val openState = com.ahmed.rotrun.logic.FriendCameoPick.actionState(meId, row.userId, shownGraph?.records.orEmpty())
+        LaunchedEffect(row.userId) { reloadFriends(writeCameo = false) }
         FriendActionDialog(
             name = com.ahmed.rotrun.logic.FriendCameoPick.displayName(row.name),
             state = openState,
@@ -437,38 +471,19 @@ private fun ColumnScope.LeaderboardBody(
                 friendTarget = null
                 CoroutineScope(Dispatchers.IO).launch {
                     val message = repo.backend.requestFriend(id, records)
-                    withContext(Dispatchers.Main) { friendNote = message }
-                    reloadFriends()
+                    withContext(Dispatchers.Main) {
+                        friendNote = message
+                        reloadFriends()
+                    }
                 }
             },
             onAccept = {
-                val record = com.ahmed.rotrun.logic.FriendCameoPick.match(meId, row.userId, openRecords)
                 friendTarget = null
-                if (record == null) {
-                    friendNote = "Couldn't update that request."
-                    reloadFriends()
-                } else {
-                    CoroutineScope(Dispatchers.IO).launch {
-                        val message = repo.backend.setFriendStatus(record.id, "accepted")
-                        withContext(Dispatchers.Main) { friendNote = message }
-                        reloadFriends()
-                    }
-                }
+                respondToPlayer(meId, row.userId, accept = true)
             },
             onDecline = {
-                val record = com.ahmed.rotrun.logic.FriendCameoPick.match(meId, row.userId, graph?.records.orEmpty())
                 friendTarget = null
-                if (record == null) {
-                    friendNote = "Couldn't update that request."
-                    reloadFriends()
-                } else {
-                    dropRequest(record.id)
-                    CoroutineScope(Dispatchers.IO).launch {
-                        val message = repo.backend.setFriendStatus(record.id, "declined")
-                        withContext(Dispatchers.Main) { friendNote = message }
-                        reloadFriends()
-                    }
-                }
+                respondToPlayer(meId, row.userId, accept = false)
             },
             onDismiss = { friendTarget = null },
         )

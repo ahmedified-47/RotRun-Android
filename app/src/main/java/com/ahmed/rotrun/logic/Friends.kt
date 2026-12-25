@@ -142,9 +142,9 @@ object FriendCameoPick {
 
     fun actionState(me: String, other: String, records: List<FriendshipRecord>): FriendActionState {
         val record = match(me, other, records) ?: return FriendActionState.Add
-        return when (record.status) {
+        return when (FriendRequests.status(record)) {
             "accepted" -> FriendActionState.Friends
-            "pending" -> if (record.requesterId.equals(me, ignoreCase = true)) FriendActionState.Pending else FriendActionState.Incoming
+            "pending" -> if (canonical(record.requesterId) == canonical(me)) FriendActionState.Pending else FriendActionState.Incoming
             else -> FriendActionState.Add
         }
     }
@@ -157,14 +157,19 @@ object FriendCameoPick {
         actionState(me, other, records) == FriendActionState.Pending
 
     /** Incoming banner rows. Declined, accepted, and the requests you sent are left out. */
-    fun incomingPending(me: String, records: List<FriendshipRecord>): List<FriendshipRecord> =
-        records.filter { record ->
-            record.status == "pending" && record.addresseeId.equals(me, ignoreCase = true)
+    fun incomingPending(me: String, records: List<FriendshipRecord>): List<FriendshipRecord> {
+        val mine = canonical(me)
+        if (mine.isEmpty()) return emptyList()
+        return records.filter { record ->
+            FriendRequests.status(record) == "pending" &&
+                canonical(record.addresseeId) == mine &&
+                canonical(record.requesterId) != mine
         }
+    }
 
     /** Declined rows are not a request and not a friendship. The leaderboard does not show them. */
     fun withoutDeclined(records: List<FriendshipRecord>): List<FriendshipRecord> =
-        records.filterNot { it.status.equals("declined", ignoreCase = true) }
+        records.filterNot { FriendRequests.status(it) == "declined" }
 
     /**
      * An accepted friend with no daily_xp row today is still a cameo.
@@ -196,6 +201,110 @@ object FriendCameoPick {
         if (!trimmed.startsWith("https://", ignoreCase = true)) return null
         return trimmed
     }
+
+    private fun canonical(raw: String): String = raw.trim().lowercase(Locale.US)
+}
+
+/** What pressing Add on someone does, decided from the freshest friendship rows available. */
+sealed class FriendRequestPlan {
+    data object Send : FriendRequestPlan()
+    /** A declined row blocks the unique pair index. It is deleted, then a new pending row is inserted. */
+    data class ReplaceDeclined(val id: String) : FriendRequestPlan()
+    /** They already asked you. Adding them back accepts their request instead of failing on the pair index. */
+    data class AcceptIncoming(val id: String) : FriendRequestPlan()
+    data object AlreadySent : FriendRequestPlan()
+    data object AlreadyFriends : FriendRequestPlan()
+    data object Self : FriendRequestPlan()
+    data object Invalid : FriendRequestPlan()
+}
+
+/** What `add_friend_by_code` meant, read from the row id it returned. */
+sealed class FriendCodeOutcome {
+    data object Sent : FriendCodeOutcome()
+    data object AlreadyFriends : FriendCodeOutcome()
+    /** The RPC returns the other person's pending row without accepting it. */
+    data class AcceptIncoming(val id: String) : FriendCodeOutcome()
+}
+
+/**
+ * Request and reply rules shared with iOS `FriendRequestRules`.
+ * Decline deletes the row, so neither person has a pending row left and a later request can insert a new one.
+ */
+object FriendRequests {
+    const val unavailableNote = "Friends aren't available yet."
+    const val goneNote = "That request is no longer waiting."
+    const val alreadyAnsweredNote = "That request was already answered."
+    const val pollMillis = 20_000L
+
+    fun status(record: FriendshipRecord): String = record.status.trim().lowercase(Locale.US)
+
+    fun planRequest(me: String, other: String, records: List<FriendshipRecord>): FriendRequestPlan {
+        if (FriendshipPair.of(me, other) == null) {
+            return if (canonical(me).isNotEmpty() && canonical(me) == canonical(other)) FriendRequestPlan.Self else FriendRequestPlan.Invalid
+        }
+        val existing = FriendCameoPick.match(me, other, records) ?: return FriendRequestPlan.Send
+        return when (status(existing)) {
+            "accepted" -> FriendRequestPlan.AlreadyFriends
+            "pending" ->
+                if (canonical(existing.requesterId) == canonical(me)) FriendRequestPlan.AlreadySent
+                else FriendRequestPlan.AcceptIncoming(existing.id)
+            else -> FriendRequestPlan.ReplaceDeclined(existing.id)
+        }
+    }
+
+    /** The row Accept or Decline acts on: a pending request sent to [me] by [other]. Anything else is not answerable. */
+    fun respondTarget(me: String, other: String, records: List<FriendshipRecord>): FriendshipRecord? {
+        val record = FriendCameoPick.match(me, other, records) ?: return null
+        if (status(record) != "pending") return null
+        if (canonical(record.addresseeId) != canonical(me)) return null
+        return record
+    }
+
+    fun byId(id: String, records: List<FriendshipRecord>): FriendshipRecord? =
+        records.firstOrNull { it.id.equals(id, ignoreCase = true) }
+
+    /** Rows with a reply in flight stay hidden, so an older read cannot bring them back. */
+    fun hide(records: List<FriendshipRecord>, ids: Set<String>): List<FriendshipRecord> {
+        if (ids.isEmpty()) return records
+        val hidden = ids.map { canonical(it) }.toSet()
+        return records.filterNot { canonical(it.id) in hidden }
+    }
+
+    fun hide(graph: FriendGraph, ids: Set<String>): FriendGraph =
+        if (ids.isEmpty()) graph else graph.copy(records = hide(graph.records, ids))
+
+    fun removed(records: List<FriendshipRecord>, id: String): List<FriendshipRecord> =
+        records.filterNot { it.id.equals(id, ignoreCase = true) }
+
+    fun accepted(records: List<FriendshipRecord>, id: String): List<FriendshipRecord> =
+        records.map { if (it.id.equals(id, ignoreCase = true)) it.copy(status = "accepted") else it }
+
+    /** A reply's error note survives the reload that follows it. Only the load-failure note clears itself. */
+    fun noteAfterReload(current: String?, loaded: Boolean): String? = when {
+        loaded -> current?.takeUnless { it == unavailableNote }
+        current.isNullOrBlank() -> unavailableNote
+        else -> current
+    }
+
+    fun codeOutcome(me: String, record: FriendshipRecord?): FriendCodeOutcome {
+        if (record == null) return FriendCodeOutcome.Sent
+        return when (status(record)) {
+            "accepted" -> FriendCodeOutcome.AlreadyFriends
+            "pending" ->
+                if (canonical(record.addresseeId) == canonical(me) && canonical(record.requesterId) != canonical(me)) {
+                    FriendCodeOutcome.AcceptIncoming(record.id)
+                } else {
+                    FriendCodeOutcome.Sent
+                }
+            else -> FriendCodeOutcome.Sent
+        }
+    }
+
+    /**
+     * PostgREST answers 204, or 200 with `[]`, when RLS or the filter matched no row.
+     * A write only counts when `return=representation` sent the changed row back.
+     */
+    fun wroteRow(code: Int, rows: Int?): Boolean = code in 200..299 && (rows ?: 0) > 0
 
     private fun canonical(raw: String): String = raw.trim().lowercase(Locale.US)
 }

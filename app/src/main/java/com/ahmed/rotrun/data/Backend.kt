@@ -14,9 +14,11 @@ import com.ahmed.rotrun.logic.FriendCameoPayload
 import com.ahmed.rotrun.logic.FriendGraph
 import com.ahmed.rotrun.logic.FriendCameoPick
 import com.ahmed.rotrun.logic.FriendXPRow
-import com.ahmed.rotrun.logic.FriendshipPair
 import com.ahmed.rotrun.logic.FriendshipRecord
 import com.ahmed.rotrun.logic.FriendCode
+import com.ahmed.rotrun.logic.FriendCodeOutcome
+import com.ahmed.rotrun.logic.FriendRequestPlan
+import com.ahmed.rotrun.logic.FriendRequests
 import com.ahmed.rotrun.logic.RankedXp
 import com.ahmed.rotrun.logic.XpRow
 import com.ahmed.rotrun.logic.BlockBackup
@@ -591,7 +593,7 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
         val xpRows = fetchFriendXp(token, counterparts + me)
         val names = xpRows.associate { it.userId.lowercase() to FriendCameoPick.displayName(it.displayName) }
         val accepted = records.mapNotNull { record ->
-            if (record.status != "accepted") return@mapNotNull null
+            if (FriendRequests.status(record) != "accepted") return@mapNotNull null
             val other = FriendCameoPick.otherId(record, me).lowercase()
             other.takeIf { it != me.lowercase() }
         }.toSet()
@@ -635,23 +637,44 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
         FriendCameoDisk.replacePortraits(app, portraits)
     }
 
+    /**
+     * Decides from a fresh read, falling back to [records] only when the read fails.
+     * A stale list could otherwise say "pending" for a row the other person already deleted.
+     */
     fun requestFriend(userId: String, records: List<FriendshipRecord>): String? {
         val me = userIdOrSignIn() ?: return "Sign in to add friends."
-        if (FriendshipPair.of(me, userId) == null) return "You can't add yourself."
-        val existing = FriendCameoPick.match(me, userId, records)
-        if (existing != null) {
-            when (existing.status) {
-                "accepted", "pending" -> return null
-                // The old declined row has to go before a new request. Decline itself never calls this.
-                "declined" -> if (removeFriendship(existing.id) != null) return "Couldn't send that request."
-            }
+        val token = freshToken() ?: return "Sign in to add friends."
+        val current = fetchFriendships(token, me) ?: records
+        return when (val plan = FriendRequests.planRequest(me, userId, current)) {
+            FriendRequestPlan.Self -> "You can't add yourself."
+            FriendRequestPlan.Invalid -> "You can't add that player."
+            FriendRequestPlan.AlreadyFriends -> "You're already friends."
+            FriendRequestPlan.AlreadySent -> "Request already sent. Waiting for them to answer."
+            is FriendRequestPlan.AcceptIncoming ->
+                if (patchFriendship(plan.id) == null) "They had already asked you. You're friends now."
+                else "They already asked you. Couldn't accept their request."
+            is FriendRequestPlan.ReplaceDeclined ->
+                if (deleteFriendshipRow(token, plan.id) == null) "Couldn't send that request."
+                else insertPending(me, userId)
+            FriendRequestPlan.Send -> insertPending(me, userId)
         }
-        return insertPending(me, userId)
     }
 
+    /** `add_friend_by_code` returns an existing pending or accepted row's id without saying so, so the row is read back. */
     fun addFriendByCode(raw: String): String? {
         val code = FriendCode.normalize(raw) ?: return "That code doesn't look right."
-        return rpcFriendMessage("add_friend_by_code", JSONObject().put("p_code", code))
+        val token = freshToken() ?: return "Sign in to add friends."
+        val me = userId ?: return "Sign in to add friends."
+        val response = call("POST", "/rest/v1/rpc/add_friend_by_code", JSONObject().put("p_code", code).toString(), token)
+        if (response.code !in 200..299) return friendCodeError(response.raw)
+        val id = jsonText(response.raw) ?: return null
+        return when (val outcome = FriendRequests.codeOutcome(me, fetchFriendship(token, id))) {
+            FriendCodeOutcome.Sent -> null
+            FriendCodeOutcome.AlreadyFriends -> "You're already friends."
+            is FriendCodeOutcome.AcceptIncoming ->
+                if (patchFriendship(outcome.id) == null) "They had already asked you. You're friends now."
+                else "They already asked you. Tap Accept below."
+        }
     }
 
     /**
@@ -661,30 +684,39 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
      */
     fun setFriendStatus(id: String, status: String): String? {
         return when (status) {
-            "accepted" -> patchFriendship(id, "accepted")
+            "accepted" -> patchFriendship(id)
             "declined" -> removeFriendship(id)
             else -> "That reply isn't valid."
         }
     }
 
-    private fun patchFriendship(id: String, status: String): String? {
-        val token = freshToken() ?: return "Couldn't update that request."
+    private fun patchFriendship(id: String): String? {
+        val token = freshToken() ?: return "Sign in to answer friend requests."
         val response = call(
             "PATCH",
             "/rest/v1/friendships?id=eq.${encode(id)}",
-            JSONObject().put("status", status).toString(),
+            JSONObject().put("status", "accepted").toString(),
             token,
             "return=representation",
         )
-        return if (response.code in 200..299 && response.array != null && response.array.length() > 0) {
-            null
-        } else {
-            "Couldn't update that request."
+        return when {
+            FriendRequests.wroteRow(response.code, response.array?.length()) -> null
+            response.code in 200..299 -> FriendRequests.alreadyAnsweredNote
+            else -> "Couldn't accept that request. Try again."
         }
     }
 
     private fun removeFriendship(id: String): String? {
-        val token = freshToken() ?: return "Couldn't update that request."
+        val token = freshToken() ?: return "Sign in to answer friend requests."
+        return when (deleteFriendshipRow(token, id)) {
+            null -> "Couldn't decline that request. Try again."
+            0 -> FriendRequests.alreadyAnsweredNote
+            else -> null
+        }
+    }
+
+    /** Rows deleted, or null when the request failed. */
+    private fun deleteFriendshipRow(token: String, id: String): Int? {
         val response = call(
             "DELETE",
             "/rest/v1/friendships?id=eq.${encode(id)}",
@@ -692,11 +724,8 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
             token,
             "return=representation",
         )
-        return if (response.code in 200..299 && response.array != null && response.array.length() > 0) {
-            null
-        } else {
-            "Couldn't update that request."
-        }
+        if (response.code !in 200..299) return null
+        return response.array?.length() ?: 0
     }
 
     fun profileName(): String = storedDisplayName()
@@ -712,20 +741,33 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
             token,
         )
         if (response.code !in 200..299 || response.array == null) return null
-        return buildList {
-            for (index in 0 until response.array.length()) {
-                val row = response.array.optJSONObject(index) ?: continue
-                val id = row.optString("id")
-                if (id.isBlank()) continue
-                add(
-                    FriendshipRecord(
-                        id = id,
-                        requesterId = row.optString("requester_id"),
-                        addresseeId = row.optString("addressee_id"),
-                        status = row.optString("status"),
-                    ),
-                )
-            }
+        return parseFriendships(response.array)
+    }
+
+    private fun fetchFriendship(token: String, id: String): FriendshipRecord? {
+        val response = call(
+            "GET",
+            "/rest/v1/friendships?select=id,requester_id,addressee_id,status&id=eq.${encode(id)}",
+            null,
+            token,
+        )
+        if (response.code !in 200..299 || response.array == null) return null
+        return parseFriendships(response.array).firstOrNull()
+    }
+
+    private fun parseFriendships(array: JSONArray): List<FriendshipRecord> = buildList {
+        for (index in 0 until array.length()) {
+            val row = array.optJSONObject(index) ?: continue
+            val id = row.optString("id")
+            if (id.isBlank()) continue
+            add(
+                FriendshipRecord(
+                    id = id,
+                    requesterId = row.optString("requester_id"),
+                    addresseeId = row.optString("addressee_id"),
+                    status = row.optString("status"),
+                ),
+            )
         }
     }
 
@@ -813,20 +855,19 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
             .put("addressee_id", addressee)
             .put("status", "pending")
         val response = call("POST", "/rest/v1/friendships", body.toString(), token, "return=minimal")
-        return if (response.code in 200..299) null else "Couldn't send that request."
+        return when {
+            response.code in 200..299 -> null
+            response.code == 409 -> "There's already a request between you two."
+            else -> "Couldn't send that request."
+        }
     }
 
-    private fun rpcFriendMessage(name: String, body: JSONObject): String? {
-        val token = freshToken() ?: return "Couldn't add that friend."
-        val response = call("POST", "/rest/v1/rpc/$name", body.toString(), token)
-        if (response.code in 200..299) return null
-        val text = response.raw
-        return when {
-            "no self-friend" in text -> "You can't add yourself."
-            "not found" in text -> "No one has that code."
-            "invalid" in text -> "That code doesn't look right."
-            else -> "Couldn't add that friend."
-        }
+    private fun friendCodeError(text: String): String = when {
+        "no self-friend" in text -> "You can't add yourself."
+        "not found" in text -> "No one has that code."
+        "invalid" in text -> "That code doesn't look right."
+        "not authenticated" in text -> "Sign in to add friends."
+        else -> "Couldn't add that friend."
     }
 
     private fun downloadPortrait(url: String): ByteArray? {

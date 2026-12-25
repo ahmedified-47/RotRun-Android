@@ -6,9 +6,13 @@ import com.ahmed.rotrun.logic.FriendCameoPayload
 import com.ahmed.rotrun.logic.FriendCameoPick
 import com.ahmed.rotrun.logic.FriendCameoSurface
 import com.ahmed.rotrun.logic.FriendCode
+import com.ahmed.rotrun.logic.FriendCodeOutcome
+import com.ahmed.rotrun.logic.FriendRequestPlan
+import com.ahmed.rotrun.logic.FriendRequests
 import com.ahmed.rotrun.logic.FriendshipPair
 import com.ahmed.rotrun.logic.FriendshipRecord
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -122,5 +126,101 @@ class FriendsTest {
         org.junit.Assert.assertFalse(FriendCameoPick.showsPending(you, sara, emptyList()))
         assertEquals(listOf(pending), FriendCameoPick.withoutDeclined(listOf(pending, row)))
         assertTrue(FriendCameoPick.withoutDeclined(listOf(row)).isEmpty())
+    }
+
+    @Test
+    fun receiverDeclineLeavesNeitherSidePending() {
+        val request = FriendshipRecord("req-1", sara, you, "pending")
+        assertEquals(FriendActionState.Incoming, FriendCameoPick.actionState(you, sara, listOf(request)))
+        assertEquals(FriendActionState.Pending, FriendCameoPick.actionState(sara, you, listOf(request)))
+        assertEquals(request, FriendRequests.respondTarget(you, sara, listOf(request)))
+
+        // Optimistic: the receiver's screen drops it the moment Decline is tapped.
+        val hidden = FriendRequests.hide(listOf(request), setOf("REQ-1"))
+        assertEquals(FriendActionState.Add, FriendCameoPick.actionState(you, sara, hidden))
+        assertTrue(FriendCameoPick.incomingPending(you, hidden).isEmpty())
+
+        // The DELETE returned the row, so it is gone for both people.
+        val afterDelete = FriendRequests.removed(listOf(request), "req-1")
+        assertEquals(FriendActionState.Add, FriendCameoPick.actionState(you, sara, afterDelete))
+        assertEquals(FriendActionState.Add, FriendCameoPick.actionState(sara, you, afterDelete))
+        assertTrue(FriendCameoPick.incomingPending(you, afterDelete).isEmpty())
+        assertFalse(FriendCameoPick.showsPending(sara, you, afterDelete))
+    }
+
+    @Test
+    fun senderWhoseRequestWasDeletedSeesAddAndCanSendAgain() {
+        // The sender's fresh read no longer has the row the receiver deleted.
+        assertEquals(FriendActionState.Add, FriendCameoPick.actionState(sara, you, emptyList()))
+        assertEquals(FriendRequestPlan.Send, FriendRequests.planRequest(sara, you, emptyList()))
+    }
+
+    @Test
+    fun declinedRowIsAddAndReRequestDeletesThenInserts() {
+        val declined = FriendshipRecord("req-9", sara, you, "declined")
+        assertEquals(FriendActionState.Add, FriendCameoPick.actionState(sara, you, listOf(declined)))
+        assertEquals(FriendActionState.Add, FriendCameoPick.actionState(you, sara, listOf(declined)))
+        assertTrue(FriendCameoPick.incomingPending(you, listOf(declined)).isEmpty())
+        assertNull(FriendRequests.respondTarget(you, sara, listOf(declined)))
+        assertEquals(FriendRequestPlan.ReplaceDeclined("req-9"), FriendRequests.planRequest(sara, you, listOf(declined)))
+        assertEquals(FriendRequestPlan.ReplaceDeclined("req-9"), FriendRequests.planRequest(you, sara, listOf(declined)))
+    }
+
+    @Test
+    fun addingSomeoneWhoAlreadyAskedYouAcceptsTheirRequest() {
+        val theirs = FriendshipRecord("req-3", sara, you, "pending")
+        assertEquals(FriendRequestPlan.AcceptIncoming("req-3"), FriendRequests.planRequest(you, sara, listOf(theirs)))
+        assertEquals(FriendRequestPlan.AlreadySent, FriendRequests.planRequest(sara, you, listOf(theirs)))
+        val friends = theirs.copy(status = "accepted")
+        assertEquals(FriendRequestPlan.AlreadyFriends, FriendRequests.planRequest(you, sara, listOf(friends)))
+        assertEquals(FriendRequestPlan.Self, FriendRequests.planRequest(you, you.uppercase(), emptyList()))
+        assertEquals(FriendRequestPlan.Invalid, FriendRequests.planRequest(you, "G:123", emptyList()))
+
+        assertEquals(FriendCodeOutcome.AcceptIncoming("req-3"), FriendRequests.codeOutcome(you, theirs))
+        assertEquals(FriendCodeOutcome.Sent, FriendRequests.codeOutcome(sara, theirs))
+        assertEquals(FriendCodeOutcome.AlreadyFriends, FriendRequests.codeOutcome(you, friends))
+        assertEquals(FriendCodeOutcome.Sent, FriendRequests.codeOutcome(you, null))
+
+        val accepted = FriendRequests.accepted(listOf(theirs), "REQ-3")
+        assertEquals(FriendActionState.Friends, FriendCameoPick.actionState(you, sara, accepted))
+    }
+
+    @Test
+    fun onlyAnIncomingPendingRowCanBeAnswered() {
+        val mine = FriendshipRecord("req-4", you, sara, "pending")
+        assertNull(FriendRequests.respondTarget(you, sara, listOf(mine)))
+        assertEquals(mine, FriendRequests.respondTarget(sara, you, listOf(mine)))
+        assertNull(FriendRequests.respondTarget(sara, you, listOf(mine.copy(status = "accepted"))))
+        assertNull(FriendRequests.respondTarget(sara, mia, listOf(mine)))
+    }
+
+    @Test
+    fun idsAndStatusCompareWithoutCase() {
+        val shouty = FriendshipRecord("REQ-5", sara.uppercase(), you.uppercase(), " Pending ")
+        assertEquals(FriendActionState.Incoming, FriendCameoPick.actionState(you, sara, listOf(shouty)))
+        assertEquals(FriendActionState.Pending, FriendCameoPick.actionState(sara, you, listOf(shouty)))
+        assertEquals(listOf(shouty), FriendCameoPick.incomingPending(you, listOf(shouty)))
+        assertEquals(shouty, FriendRequests.respondTarget(you.uppercase(), sara, listOf(shouty)))
+        assertEquals(shouty, FriendRequests.byId("req-5", listOf(shouty)))
+        assertTrue(FriendRequests.removed(listOf(shouty), "req-5").isEmpty())
+    }
+
+    @Test
+    fun replyErrorNoteSurvivesTheReloadAfterIt() {
+        val failed = "Couldn't decline that request. Try again."
+        assertEquals(failed, FriendRequests.noteAfterReload(failed, loaded = true))
+        assertEquals(failed, FriendRequests.noteAfterReload(failed, loaded = false))
+        assertNull(FriendRequests.noteAfterReload(null, loaded = true))
+        assertEquals(FriendRequests.unavailableNote, FriendRequests.noteAfterReload(null, loaded = false))
+        assertNull(FriendRequests.noteAfterReload(FriendRequests.unavailableNote, loaded = true))
+    }
+
+    @Test
+    fun aWriteOnlyCountsWhenARowCameBack() {
+        assertTrue(FriendRequests.wroteRow(200, 1))
+        assertFalse(FriendRequests.wroteRow(204, null))
+        assertFalse(FriendRequests.wroteRow(200, 0))
+        assertFalse(FriendRequests.wroteRow(403, 1))
+        assertFalse(FriendRequests.wroteRow(0, null))
     }
 }
