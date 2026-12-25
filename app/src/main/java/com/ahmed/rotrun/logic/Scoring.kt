@@ -169,10 +169,11 @@ object Scoring {
 
     fun visibleCount(count: Int): String = if (count <= 0) "Not in yet" else count.toString()
 
-    fun comparisonLine(todaySeconds: Long, avgSeconds: Long, diffPercent: Int, below: Boolean): String {
+    fun comparisonLine(todaySeconds: Long, avgSeconds: Long): String {
         if (todaySeconds <= 0 && avgSeconds <= 0) return "Waiting for this week’s Screen Time."
-        val direction = if (below) "less" else "more"
-        return "Today you’ve spent $diffPercent% $direction screen time than your 7-day average."
+        val percent = diffPercent(todaySeconds, avgSeconds)
+        val direction = if (todaySeconds <= avgSeconds) "less" else "more"
+        return "Today you’ve spent $percent% $direction screen time than your 7-day average."
     }
 
     fun paceLine(ahead: Boolean): String = if (ahead) {

@@ -85,4 +85,26 @@ class ScoringTest {
         assertEquals("2h", Scoring.formatDuration(2 * 3600L))
         assertEquals("2h 1m", Scoring.formatDuration(2 * 3600L + 60L))
     }
+
+    @Test
+    fun screenTimeComparisonPercentUsesFloatMath() {
+        val today = 2 * 3600L + 60L
+        val average = 4 * 3600L
+        assertEquals(50, Scoring.diffPercent(today, average))
+        assertEquals(
+            "Today you’ve spent 50% less screen time than your 7-day average.",
+            Scoring.comparisonLine(today, average),
+        )
+        assertEquals(25, Scoring.diffPercent(5 * 3600L, 4 * 3600L))
+        assertEquals(
+            "Today you’ve spent 25% more screen time than your 7-day average.",
+            Scoring.comparisonLine(5 * 3600L, 4 * 3600L),
+        )
+        assertEquals(0, Scoring.diffPercent(average, average))
+        assertEquals(
+            "Today you’ve spent 0% less screen time than your 7-day average.",
+            Scoring.comparisonLine(average, average),
+        )
+        assertEquals(66, Scoring.diffPercent(today, 5 * 3600L + 58 * 60L))
+    }
 }

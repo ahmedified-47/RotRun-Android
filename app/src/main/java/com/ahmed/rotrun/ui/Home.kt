@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -118,7 +119,7 @@ private fun HomeHero(scene: HomeScene, state: SavedState, health: Int?, onTalk: 
         }
         HomeRot(
             energy = energyFor(health),
-            accessory = accessoryFor(state.theme),
+            accessory = if (energyFor(health) == RotEnergy.Low) RotAccessory.None else accessoryFor(state.theme),
             interactive = true,
             onLongPress = onTalk,
             modifier = Modifier.align(Alignment.TopCenter).padding(top = top + 70.dp).fillMaxWidth().height(228.dp),
@@ -368,7 +369,7 @@ private fun CompareCard(usage: UsageSnapshot, scene: HomeScene) {
     HomeCard(scene) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                Scoring.comparisonLine(usage.todaySeconds, usage.avgSeconds, usage.diffPercent, usage.belowAverage),
+                Scoring.comparisonLine(usage.todaySeconds, usage.avgSeconds),
                 color = scene.ink, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 24.sp,
             )
             Spacer(Modifier.height(4.dp))
@@ -393,48 +394,71 @@ private fun CompareRow(value: String, label: String, fraction: Float, color: Col
 
 @Composable
 private fun WeekCard(usage: UsageSnapshot, scene: HomeScene) {
-    val max = maxOf(usage.week.maxOfOrNull { it.seconds } ?: 0L, usage.avgSeconds, 1L).toFloat()
+    val peak = maxOf(usage.week.maxOfOrNull { it.seconds } ?: 0L, usage.avgSeconds, 1L).toFloat() * 1.12f
     val bar = if (scene.light) Color(0xFFD1D1D6) else Color.White.copy(alpha = 0.32f)
-    val chart = 190.dp
+    val plot = 168.dp
+    val labels = 22.dp
+    val avgFraction = (usage.avgSeconds / peak).coerceIn(0f, 1f)
     HomeCard(scene) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(Scoring.weeklyLine(usage.avgSeconds), color = scene.ink, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 24.sp)
             Divider(scene)
-            BoxWithConstraints(Modifier.fillMaxWidth().height(chart + 26.dp)) {
-                val avgFromBottom = chart * (usage.avgSeconds / max)
-                Row(
-                    Modifier.align(Alignment.BottomEnd).width(maxWidth * 0.56f),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    usage.week.forEach { day ->
-                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(
-                                Modifier.fillMaxWidth().height((chart * (day.seconds / max)).coerceAtLeast(4.dp))
-                                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)).background(bar),
-                            )
-                            Text(day.label, color = scene.soft, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+            Box(Modifier.fillMaxWidth().height(plot + labels)) {
+                Row(Modifier.fillMaxSize()) {
+                    Column(Modifier.weight(0.40f).fillMaxHeight().padding(end = 8.dp, bottom = labels)) {
+                        Spacer(Modifier.weight((1f - avgFraction).coerceAtLeast(0.08f)))
+                        Text("Average", color = scene.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(Scoring.formatDuration(usage.avgSeconds), color = scene.ink, fontWeight = FontWeight.Black, fontSize = 24.sp)
+                            Text("per day", color = scene.soft, fontSize = 12.sp, modifier = Modifier.padding(start = 5.dp, bottom = 4.dp))
+                        }
+                        Spacer(Modifier.weight(avgFraction.coerceAtLeast(0.08f)))
+                    }
+                    Column(Modifier.weight(0.60f).fillMaxHeight()) {
+                        Row(
+                            Modifier.fillMaxWidth().height(plot),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            verticalAlignment = Alignment.Bottom,
+                        ) {
+                            usage.week.forEach { day ->
+                                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.BottomCenter) {
+                                    Box(
+                                        Modifier.fillMaxWidth()
+                                            .height((plot * (day.seconds / peak)).coerceAtLeast(4.dp))
+                                            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                            .background(bar),
+                                    )
+                                }
+                            }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().height(labels),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            usage.week.forEach { day ->
+                                Text(
+                                    day.label,
+                                    color = scene.soft,
+                                    fontSize = 12.sp,
+                                    lineHeight = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                         }
                     }
                 }
                 Box(
-                    Modifier.align(Alignment.BottomStart).padding(bottom = 26.dp + avgFromBottom).fillMaxWidth().height(3.dp)
-                        .clip(CircleShape).background(TodayOrange),
+                    Modifier.align(Alignment.BottomStart)
+                        .padding(bottom = labels + plot * avgFraction)
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(CircleShape)
+                        .background(TodayOrange),
                 )
-                Text(
-                    "Average",
-                    color = scene.ink,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 30.dp + avgFromBottom),
-                )
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(bottom = (avgFromBottom - 12.dp).coerceAtLeast(26.dp)),
-                ) {
-                    Text(Scoring.formatDuration(usage.avgSeconds), color = scene.ink, fontWeight = FontWeight.Black, fontSize = 24.sp)
-                    Text("per day", color = scene.soft, fontSize = 12.sp, modifier = Modifier.padding(start = 5.dp, bottom = 4.dp))
-                }
             }
         }
     }

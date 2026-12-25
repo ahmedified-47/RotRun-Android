@@ -63,6 +63,7 @@ import com.ahmed.rotrun.data.SavedState
 import com.ahmed.rotrun.data.TrackedApp
 import com.ahmed.rotrun.logic.BlockRules
 import com.ahmed.rotrun.logic.BlockerPreset
+import com.ahmed.rotrun.logic.Lockout
 import com.ahmed.rotrun.logic.Presets
 import com.ahmed.rotrun.logic.Scoring
 import java.time.ZonedDateTime
@@ -230,6 +231,23 @@ fun BlockScreen(state: SavedState, installed: List<TrackedApp>, repo: RotRunRepo
                 }
                 Text("Add List", color = ink.section, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(start = 10.dp))
             }
+        }
+        Spacer(Modifier.height(18.dp))
+        BlockSection("At 0% Brain Health")
+        LipCard {
+            LockoutRow(
+                "0% Hard Lockout",
+                "When Brain Health hits 0%, blocked apps stay locked. No Ask my brain, no temporary unlocks.",
+                state.zeroLockout,
+                enabled = true,
+            ) { repo.setZeroLockout(it) }
+            Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(1.dp).background(ink.inset))
+            LockoutRow(
+                "Focus Mode Recovery",
+                "Finish ${Lockout.RECOVERY_MINUTES} minutes of Focus Mode to earn +${Lockout.RECOVERY_XP} XP, lift Brain Health above 0% and unlock.",
+                state.focusRecovery && state.zeroLockout,
+                enabled = state.zeroLockout,
+            ) { repo.setFocusRecovery(it) }
         }
     }
     if (disclose) {
@@ -548,6 +566,21 @@ private fun BlockingAccess(
         AccessRow("Display over other apps", "Fallback shield when Accessibility is off.", access.overlay, onOverlay)
         Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(1.dp).background(ink.inset))
         AccessRow("Battery", "Keep blocking after a restart and when RotRun is swiped away.", access.batteryUnrestricted, onBattery)
+    }
+}
+
+@Composable
+private fun LockoutRow(title: String, detail: String, on: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
+    val ink = blockColors()
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).clickable(enabled = enabled) { change(!on) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, color = if (enabled) ink.ink else ink.muted, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(detail, color = ink.muted, fontSize = 13.sp)
+        }
+        Text(if (on) "On" else "Off", color = if (on) Color(0xFF2E9E50) else ink.muted, fontWeight = FontWeight.Bold)
     }
 }
 

@@ -72,6 +72,8 @@ class ScreenSnapshots {
         drainSeconds = 53 * 60L,
         pickups = 16,
         avgSeconds = 4 * 3600L,
+        diffPercent = 50,
+        belowAverage = true,
         offenders = listOf(
             Offender("com.instagram.android", "Instagram", 3600L + 20 * 60),
             Offender("com.zhiliaoapp.musically", "TikTok", 50 * 60),
@@ -160,12 +162,29 @@ class ScreenSnapshots {
     }
 
     @Test
+    fun cameo() {
+        val repo = RotRunRepository(ApplicationProvider.getApplicationContext())
+        repo.update { it.copy(cameoName = "Sara", cameoKind = "note", cameoDay = com.ahmed.rotrun.logic.Scoring.dayKey()) }
+        shot("cameo") { InterventionFlow("Instagram", "cameo", repo, onDismiss = {}, onUnlock = {}) }
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h900dp-xxhdpi")
+    fun homeLowHealth() = shot("home-low-health", time = 0L) {
+        val state = freshState().copy(theme = "Sunrise", streak = 7)
+        val tired = usage().copy(drainSeconds = 6 * 3600L)
+        Box(Modifier.fillMaxSize().background(homeSceneFor(state.theme, false).page)) {
+            HomeScreen(state, tired, refreshing = false, onRefresh = {}, onTalk = {}, onConnect = {}, hour = 14)
+        }
+    }
+
+    @Test
     fun shieldLockout() = shot("shield-lockout") {
         ShieldScreen(shieldContent(ShieldKind.Lockout, "com.instagram.android", "Instagram", true, null), {}, {})
     }
 
     @Test
-    @Config(qualifiers = "w393dp-h1500dp-xxhdpi")
+    @Config(qualifiers = "w393dp-h1900dp-xxhdpi")
     fun block() {
         val repo = RotRunRepository(ApplicationProvider.getApplicationContext())
         val state = freshState().copy(
