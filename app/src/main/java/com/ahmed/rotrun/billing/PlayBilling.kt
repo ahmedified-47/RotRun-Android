@@ -109,13 +109,19 @@ class PlayBilling(
             .build()
         client.queryProductDetailsAsync(
             QueryProductDetailsParams.newBuilder().setProductList(subs).build(),
-        ) { result, list ->
-            val found = if (result.responseCode == BillingClient.BillingResponseCode.OK) list else emptyList()
+        ) { result, detailsResult ->
+            val found = if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                detailsResult.productDetailsList
+            } else {
+                emptyList()
+            }
             client.queryProductDetailsAsync(
                 QueryProductDetailsParams.newBuilder().setProductList(listOf(lifetime)).build(),
-            ) { inAppResult, inApp ->
+            ) { inAppResult, inAppResultDetails ->
                 val all = found.toMutableList()
-                if (inAppResult.responseCode == BillingClient.BillingResponseCode.OK) all += inApp
+                if (inAppResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                    all += inAppResultDetails.productDetailsList
+                }
                 publish(all)
             }
         }
