@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.font.FontWeight
@@ -66,6 +68,8 @@ fun InterventionFlow(
     val friend = state.cameoName.takeIf { state.cameoToday() }
     val shieldCopy = InterventionCopy.forPackage(packageName, name)
     val shield = if (mode == "shield") shieldColors(shieldCopy.id) else null
+    val theme = state.theme
+    
     if (mode == "shield") {
         Column(
             Modifier.fillMaxSize().background(shield?.second ?: Color(0xFF3D1A28)).padding(horizontal = 28.dp, vertical = 20.dp),
@@ -77,22 +81,183 @@ fun InterventionFlow(
                 mode = style
             })
         }
-    } else if (mode == "standard") {
-        Standard(name, friend, state.cameoKind, onDismiss, onUnlock)
     } else {
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF8FDBFA), Color(0xFF66C785), Color(0xFF338C57))))) {
-            Column(
-                Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                when (mode) {
-                    "quick" -> Quick(name, friend, onDismiss, onUnlock)
-                    "breathing" -> Breathing(friend, state.cameoKind, onDismiss, onUnlock)
-                    "mirror" -> Mirror(friend, onDismiss, onUnlock)
-                    "cameo" -> Cameo(name, friend ?: "a friend", state.cameoKind, onDismiss, onUnlock)
-                    else -> Quick(name, friend, onDismiss, onUnlock)
+        when (mode) {
+            "standard", "quick" -> AnimatedInterventionScreen(
+                theme = theme,
+                appName = name,
+                onDismiss = onDismiss,
+                onProceed = onUnlock,
+                interventionType = "standard"
+            )
+            "breathing" -> AnimatedInterventionScreen(
+                theme = theme,
+                appName = name,
+                onDismiss = onDismiss,
+                onProceed = onUnlock,
+                interventionType = "breathing"
+            )
+            "mirror" -> MirrorWithAnimatedRot(friend, theme, onDismiss, onUnlock)
+            "cameo" -> AnimatedInterventionScreen(
+                theme = theme,
+                appName = name,
+                onDismiss = onDismiss,
+                onProceed = onUnlock,
+                interventionType = "cameo"
+            )
+            else -> AnimatedInterventionScreen(
+                theme = theme,
+                appName = name,
+                onDismiss = onDismiss,
+                onProceed = onUnlock,
+                interventionType = "standard"
+            )
+        }
+    }
+}
+
+@Composable
+private fun MirrorWithAnimatedRot(friend: String?, theme: String, onDismiss: () -> Unit, onUnlock: (Int) -> Unit) {
+    val context = LocalContext.current
+    var accepted by remember { mutableStateOf(false) }
+    var granted by remember { mutableStateOf(context.checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    var step by remember { mutableIntStateOf(1) }
+    val themeColors = interventionThemeColorsFor(theme)
+    
+    Box(Modifier.fillMaxSize()) {
+        InterventionBackdropSimple(themeColors, theme, Modifier.fillMaxSize())
+        
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("MIRROR MODE", color = themeColors.primaryButton, fontWeight = FontWeight.Black)
+            Text(friend ?: "Your Brain", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = themeColors.bubbleText)
+            
+            if (!accepted) {
+                Text("Wants a mirror match", color = themeColors.bubbleText)
+                if (!granted) {
+                    Text("Camera access is off — the match still works.", color = Melt.Muted, textAlign = TextAlign.Center)
+                    Text("Open Settings", color = Melt.Action, modifier = Modifier.clickable {
+                        ask.launch(android.Manifest.permission.CAMERA)
+                        context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}")))
+                    })
+                } else {
+                    MirrorPreview(Modifier.padding(8.dp).fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp)))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Pill("Decline") { onDismiss() }
+                    Pill("Accept") { accepted = true }
+                }
+            } else {
+                if (granted) MirrorPreview(Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(16.dp)))
+                else Text("YOU", color = Color.White, modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color.Black).padding(20.dp))
+                
+                Spacer(Modifier.height(16.dp))
+                
+                InterventionRotMascot(
+                    expression = if (step == 1) RotExpression.Pleading else RotExpression.Annoyed,
+                    modifier = Modifier.size(120.dp)
+                )
+                
+                Spacer(Modifier.height(12.dp))
+                
+                if (step == 1) {
+                    SpeechBubbleSimple("You really wanna keep scrolling?", themeColors)
+                    Spacer(Modifier.height(16.dp))
+                    BeveledPillButtonSimple("Nah, you're right", themeColors.primaryButton, themeColors.primaryButtonShadow, Color.White) { onDismiss() }
+                    Text("Yes, I really do", color = themeColors.dangerText, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 12.dp).clickable { step = 2 })
+                } else {
+                    SpeechBubbleSimple("How long do you need?", themeColors)
+                    Spacer(Modifier.height(12.dp))
+                    listOf(10, 20, 30).forEach { mins ->
+                        BeveledPillButtonSimple("$mins Mins", themeColors.secondaryButton, themeColors.secondaryButtonShadow, themeColors.secondaryButtonText) { onUnlock(mins) }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    Text("Actually, never mind", color = themeColors.dangerText, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 8.dp).clickable { onDismiss() })
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun InterventionBackdropSimple(themeColors: InterventionThemeColors, theme: String, modifier: Modifier) {
+    Canvas(modifier = modifier) {
+        val width = size.width
+        val height = size.height
+        
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(themeColors.skyTop, themeColors.skyBottom),
+                startY = 0f,
+                endY = height * 0.5f
+            )
+        )
+        
+        val hillPath = Path().apply {
+            moveTo(0f, height * 0.5f)
+            quadraticBezierTo(width * 0.5f, height * 0.4f, width, height * 0.48f)
+            lineTo(width, height)
+            lineTo(0f, height)
+            close()
+        }
+        
+        drawPath(
+            hillPath,
+            Brush.verticalGradient(
+                colors = listOf(themeColors.groundTop, themeColors.groundBottom),
+                startY = height * 0.4f,
+                endY = height
+            )
+        )
+    }
+}
+
+@Composable
+private fun SpeechBubbleSimple(text: String, themeColors: InterventionThemeColors) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(themeColors.bubbleBackground)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            color = themeColors.bubbleText,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun BeveledPillButtonSimple(text: String, bgColor: Color, shadowColor: Color, textColor: Color, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .offset(y = 4.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(shadowColor)
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(26.dp))
+                .background(bgColor)
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(text = text, color = textColor, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -101,7 +266,7 @@ fun InterventionFlow(
 private fun ColumnScope.Shield(appName: String, packageName: String, accent: Color, onAsk: () -> Unit) {
     val copy = InterventionCopy.forPackage(packageName, appName)
     Spacer(Modifier.weight(1f))
-    CartoonBrain(BrainStyle.Meadow, Modifier.size(196.dp))
+    AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(196.dp))
     Text(copy.headline, color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 28.dp))
     Text(copy.body, color = Color(0xFF9E9EA3), fontSize = 17.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
     if (copy.footer != null) Text(copy.footer, color = Color(0xFF9E9EA3), fontSize = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 14.dp))
@@ -139,7 +304,7 @@ private fun Standard(appName: String, friend: String?, kind: String, onDismiss: 
         }
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(78.dp).clip(CircleShape).background(Color(0xFFB8E0FA)), contentAlignment = Alignment.Center) {
-                CartoonBrain(BrainStyle.Sleeping, Modifier.size(72.dp).offset(y = 4.dp), animated = false)
+                InterventionRotMascot(expression = RotExpression.Neutral, modifier = Modifier.size(72.dp).offset(y = 4.dp))
             }
             Text(
                 "Your Brain ›",
@@ -252,7 +417,7 @@ private fun Quick(appName: String, friend: String?, onDismiss: () -> Unit, onUnl
     } else {
         "Okay, you can scroll some more, just remember it hurts me."
     })
-    CartoonBrain(if (step == 1) BrainStyle.Watch else BrainStyle.Pleading, Modifier.size(180.dp))
+    InterventionRotMascot(expression = if (step == 1) RotExpression.Annoyed else RotExpression.Pleading, modifier = Modifier.size(180.dp))
     Spacer(Modifier.height(12.dp))
     if (step == 1) {
         Pill("Nah, you're right") { onDismiss() }
@@ -279,7 +444,7 @@ private fun Breathing(friend: String?, kind: String, onDismiss: () -> Unit, onUn
         }
         phase += 1
     }
-    CartoonBrain(BrainStyle.Spa, Modifier.size(140.dp))
+    InterventionRotMascot(expression = RotExpression.Breathing, modifier = Modifier.size(140.dp))
     if (phase <= 2) {
         Text(labels[phase], fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Text("$left ${if (left == 1) "second" else "seconds"}", color = Melt.Muted)

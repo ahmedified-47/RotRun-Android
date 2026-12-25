@@ -119,7 +119,7 @@ private fun FocusStats(state: SavedState, health: Int?) {
     }
     val storyBg = if (chrome.dark) chrome.page else Color(0xFFFCE6C7)
     Column(Modifier.fillMaxWidth().background(storyBg).padding(bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        CartoonBrain(BrainStyle.Meadow, Modifier.padding(top = 8.dp).size(150.dp), animated = false)
+        AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.padding(top = 8.dp).size(150.dp))
         FocusStory(
             weekLabel = Scoring.formatDuration(weekMinutes * 60L),
             healthLabel = health?.let { "$it%" } ?: "—",
@@ -244,7 +244,7 @@ private fun LeaderboardBody(state: SavedState, screenMinutes: Int?, repo: RotRun
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("#${index + 1}", fontWeight = FontWeight.Black, color = Melt.Orange)
-                CartoonBrain(BrainStyle.Meadow, Modifier.padding(horizontal = 10.dp).size(40.dp), animated = false)
+                AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.padding(horizontal = 10.dp).size(40.dp))
                 Column(Modifier.weight(1f)) {
                     Text(name, color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     Text(

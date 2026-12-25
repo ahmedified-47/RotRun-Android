@@ -45,6 +45,18 @@ import java.time.LocalTime
 
 @Composable
 fun HomeScreen(state: SavedState, usage: UsageSnapshot, refreshing: Boolean, onRefresh: () -> Unit, onTalk: () -> Unit, onConnect: () -> Unit) {
+    RedesignedHomeScreen(
+        state = state,
+        usage = usage,
+        refreshing = refreshing,
+        onRefresh = onRefresh,
+        onTalk = onTalk,
+        onConnect = onConnect
+    )
+}
+
+@Composable
+fun LegacyHomeScreen(state: SavedState, usage: UsageSnapshot, refreshing: Boolean, onRefresh: () -> Unit, onTalk: () -> Unit, onConnect: () -> Unit) {
     val look = Looks.byId(state.theme)
     val scenic = sceneFor(state.theme) != null
     val level = BrainHealthLevel.fromLabel(state.brainHealth)
@@ -66,7 +78,7 @@ fun HomeScreen(state: SavedState, usage: UsageSnapshot, refreshing: Boolean, onR
             Column(Modifier.fillMaxWidth()) {
                 HomeHeader(state.streak.coerceAtLeast(1), refreshing, scenic, on, onRefresh, onTalk)
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                    CartoonBrain(style, Modifier.size(brainSize), animated = false)
+                    AnimatedRotMascot(energyLevel = healthToEnergyLevel(health ?: 100), modifier = Modifier.size(brainSize))
                 }
             }
         }
@@ -248,7 +260,7 @@ private fun StreakTalk(streak: Int, on: Color, onTalk: () -> Unit) {
             Text("$streak", color = on, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
         }
         Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White).clickable(onClick = onTalk), contentAlignment = Alignment.Center) {
-            CartoonBrain(BrainStyle.Meadow, Modifier.size(40.dp), animated = false)
+            AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(40.dp))
         }
     }
 }

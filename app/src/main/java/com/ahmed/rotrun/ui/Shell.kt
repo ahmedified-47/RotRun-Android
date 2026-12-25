@@ -347,7 +347,10 @@ private fun TabBar(
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.size(66.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
-                CartoonBrain(BrainStyle.Meadow, Modifier.size(58.dp), animated = false)
+                AnimatedRotMascot(
+                    energyLevel = RotEnergyLevel.High,
+                    modifier = Modifier.size(50.dp)
+                )
             }
         }
     }

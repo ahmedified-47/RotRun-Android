@@ -132,7 +132,7 @@ fun BlockScreen(state: SavedState, installed: List<TrackedApp>, repo: RotRunRepo
                     }.padding(horizontal = 10.dp, vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    CartoonBrain(look.second, Modifier.size(120.dp), animated = false)
+                    AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(120.dp))
                     Text(preset.title, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color.Black)
                     Text(preset.subtitle, color = Color.Black.copy(alpha = 0.45f), fontSize = 12.sp, textAlign = TextAlign.Center)
                     FlowRow(

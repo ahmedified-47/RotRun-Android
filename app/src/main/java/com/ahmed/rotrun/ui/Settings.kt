@@ -180,7 +180,7 @@ private fun RootSettings(
         Box(
             Modifier.size(84.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0xFF7DDE9A), Color(0xFF3CB371)))),
             contentAlignment = Alignment.Center,
-        ) { CartoonBrain(BrainStyle.Meadow, Modifier.size(72.dp), animated = false) }
+        ) { AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(72.dp)) }
         Text("Settings", color = chrome.ink, fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
         if (!access.usage) {
             CardGroup {
@@ -441,7 +441,7 @@ private fun RewardsPage(state: SavedState, repo: RotRunRepository, onBack: () ->
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(look.canvas), contentAlignment = Alignment.Center) {
-                    if (unlocked) CartoonBrain(look.brain, Modifier.size(40.dp), animated = false)
+                    if (unlocked) AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(40.dp))
                     else Icon(Icons.Default.Lock, contentDescription = "Locked", tint = Color.White)
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -654,11 +654,11 @@ private fun WidgetPage(onBack: () -> Unit) {
                 Text("Looking sharp today", color = Color.White.copy(alpha = 0.9f))
                 Text("Streak 1", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
             }
-            CartoonBrain(BrainStyle.Meadow, Modifier.size(96.dp), animated = false)
+            AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(96.dp))
         }
     }
     Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(rot().card).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        CartoonBrain(BrainStyle.Meadow, Modifier.size(64.dp), animated = false)
+        AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(64.dp))
         Column(Modifier.padding(start = 12.dp)) {
             Text("Focus", color = rot().ink, fontWeight = FontWeight.Bold)
             Text("15 · 30 · 45 · 60 min", color = rot().muted, fontSize = 13.sp)
@@ -750,7 +750,7 @@ private fun PremiumManage(state: SavedState, repo: RotRunRepository, onBack: () 
         modifier = Modifier.padding(horizontal = 20.dp),
     )
     Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(chrome.card).padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        CartoonBrain(BrainStyle.Meadow, Modifier.size(120.dp), animated = false)
+        AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(120.dp))
         Text(if (state.premiumActive()) plan else "No plan yet", color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.padding(top = 8.dp))
         Text(renews, color = chrome.muted, modifier = Modifier.padding(top = 4.dp))
     }
