@@ -348,7 +348,7 @@ private fun TabBar(
             Modifier.align(Alignment.TopCenter).padding(top = 4.dp).size(78.dp).clip(CircleShape).background(Color(0xFFD5E3F2)).clickable(onClick = onFocus),
             contentAlignment = Alignment.Center,
         ) {
-            RotMascot(RotPose.Spa, Modifier.size(64.dp))
+            RotMascot(RotPose.Spa, Modifier.size(68.dp))
         }
     }
 }

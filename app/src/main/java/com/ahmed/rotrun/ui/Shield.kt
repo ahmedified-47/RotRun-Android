@@ -91,7 +91,7 @@ fun ShieldScreen(content: ShieldContent, onAction: () -> Unit, onSecondary: () -
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.weight(1f))
-        RotMascot(content.pose, Modifier.size(112.dp))
+        RotMascot(content.pose, Modifier.size(148.dp))
         Text(
             content.title,
             color = Color.White,

@@ -128,6 +128,7 @@ data class SavedState(
     val standardDialogue: Boolean = true,
     val breathingExercise: Boolean = true,
     val mirrorMode: Boolean = true,
+    val brainCall: Boolean = true,
     val quickCheck: Boolean = true,
     val friendCameo: Boolean = true,
     val streak: Int = 1,

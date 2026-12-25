@@ -57,9 +57,9 @@ class ScreenSnapshots {
         FakeAndroidKeyStore.install()
     }
 
-    private fun shot(name: String, content: @Composable () -> Unit) {
+    private fun shot(name: String, time: Long = 2_400L, content: @Composable () -> Unit) {
         compose.setContent {
-            CompositionLocalProvider(LocalRotTime provides 2_400L) {
+            CompositionLocalProvider(LocalRotTime provides time) {
                 RotRunTheme { content() }
             }
         }
@@ -68,9 +68,9 @@ class ScreenSnapshots {
 
     private fun usage() = UsageSnapshot(
         authorized = true,
-        todaySeconds = 3 * 3600L + 12 * 60,
-        drainSeconds = 3 * 3600L + 12 * 60,
-        pickups = 64,
+        todaySeconds = 2 * 3600L + 1 * 60,
+        drainSeconds = 53 * 60L,
+        pickups = 16,
         avgSeconds = 4 * 3600L,
         offenders = listOf(
             Offender("com.instagram.android", "Instagram", 3600L + 20 * 60),
@@ -84,8 +84,31 @@ class ScreenSnapshots {
 
     @Test
     @Config(qualifiers = "w393dp-h2300dp-xxhdpi")
-    fun home() = shot("home") {
-        val state = freshState().copy(theme = "Grassy", streak = 3)
+    fun home() = shot("home", time = 0L) {
+        val state = freshState().copy(theme = "Grassy", streak = 1)
+        Box(Modifier.fillMaxSize().background(homeSceneFor(state.theme, false).page)) {
+            HomeScreen(state, usage(), refreshing = false, onRefresh = {}, onTalk = {}, onConnect = {}, hour = 14)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h900dp-xxhdpi")
+    fun homeSunrise() = homeTheme("home-sunrise", "Sunrise")
+
+    @Test
+    @Config(qualifiers = "w393dp-h900dp-xxhdpi")
+    fun homeZen() = homeTheme("home-zen", "Zen")
+
+    @Test
+    @Config(qualifiers = "w393dp-h900dp-xxhdpi")
+    fun homeTwilight() = homeTheme("home-twilight", "Twilight")
+
+    @Test
+    @Config(qualifiers = "w393dp-h900dp-xxhdpi")
+    fun homeCosmic() = homeTheme("home-cosmic", "Cosmic")
+
+    private fun homeTheme(name: String, theme: String) = shot(name, time = 0L) {
+        val state = freshState().copy(theme = theme, streak = 7)
         Box(Modifier.fillMaxSize().background(homeSceneFor(state.theme, false).page)) {
             HomeScreen(state, usage(), refreshing = false, onRefresh = {}, onTalk = {}, onConnect = {}, hour = 14)
         }
@@ -117,12 +140,23 @@ class ScreenSnapshots {
 
     @Test
     fun shieldBlocked() = shot("shield-blocked") {
-        ShieldScreen(shieldContent(ShieldKind.Blocked, "com.feverish.sample", "Instagram", false, null), {}, {})
+        ShieldScreen(shieldContent(ShieldKind.Blocked, "com.sample.app1", "Instagram", false, null), {}, {})
     }
 
     @Test
     fun shieldFocus() = shot("shield-focus") {
         ShieldScreen(shieldContent(ShieldKind.Focus, "com.instagram.android", "Instagram", false, null), {}, {})
+    }
+
+    @Test
+    fun shieldFocusBeach() = shot("shield-focus-beach") {
+        ShieldScreen(shieldContent(ShieldKind.Focus, "com.whatsapp", "WhatsApp", false, null), {}, {})
+    }
+
+    @Test
+    fun breathing() {
+        val repo = RotRunRepository(ApplicationProvider.getApplicationContext())
+        shot("breathing") { InterventionFlow("Instagram", "breathing", repo, onDismiss = {}, onUnlock = {}) }
     }
 
     @Test

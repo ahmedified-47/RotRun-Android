@@ -420,6 +420,7 @@ private fun StylesPage(state: SavedState, repo: RotRunRepository, onBack: () -> 
         StyleToggle("Standard Dialogue", "Chat with your brain", state.standardDialogue) { value -> repo.update { it.copy(standardDialogue = value) } }
         StyleToggle("Breathing Exercise", "4-2-4 then a question", state.breathingExercise) { value -> repo.update { it.copy(breathingExercise = value) } }
         StyleToggle("Mirror Mode", "A video call from your brain, uses the front camera", state.mirrorMode) { value -> repo.update { it.copy(mirrorMode = value) } }
+        StyleToggle("Brain Call", "A simpler video call from your brain, then the garden", state.brainCall) { value -> repo.update { it.copy(brainCall = value) } }
         StyleToggle("Quick Check", "Need this? Then how long?", state.quickCheck) { value -> repo.update { it.copy(quickCheck = value) } }
         StyleToggle("Friend cameo", "A roast from a friend, when they sent you one today", state.friendCameo) { value -> repo.update { it.copy(friendCameo = value) } }
     }

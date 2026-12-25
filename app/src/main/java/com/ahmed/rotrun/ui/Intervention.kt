@@ -111,7 +111,9 @@ fun InterventionFlow(
     when (mode) {
         "breathing" -> BreathingFlow(garden, onDismiss, onUnlock)
         "mirror" -> MirrorFlow(garden, onDismiss, onUnlock)
+        "call" -> BrainCallFlow(garden, onDismiss, onUnlock)
         "cameo" -> if (friend != null) CameoFlow(garden, friend, state.cameoKind, name, onDismiss, onUnlock) else CheckFlow(garden, onDismiss, onUnlock)
+        "quick", "standard" -> CheckFlow(garden, onDismiss, onUnlock)
         else -> CheckFlow(garden, onDismiss, onUnlock)
     }
 }
@@ -210,7 +212,7 @@ private fun rememberTyped(text: String): String {
     LaunchedEffect(text, still) {
         if (still) return@LaunchedEffect
         while (shown < text.length) {
-            delay(if (text[shown] == ' ') 18L else 30L)
+            delay(if (text[shown] == ' ') 36L else 54L)
             shown += 1
         }
     }
@@ -329,7 +331,7 @@ private fun CameoFlow(garden: GardenPalette, friend: String, kind: String, appNa
         CheckFlow(garden, onDismiss, onUnlock, start = Step.Limit)
         return
     }
-    GardenStage(garden, RotPose.Watch, "${InterventionCopy.roast(kind.ifBlank { "note" }, friend)} Opening $appName anyway?") {
+    GardenStage(garden, RotPose.Cheer, "${InterventionCopy.roast(kind.ifBlank { "note" }, friend)} Opening $appName anyway?") {
         PillButton("Walk away", Color(0xFF2F86F6), Color(0xFF1B63CC), Color.White, onDismiss)
         TextAction("Open it anyway") { past = true }
     }
@@ -342,6 +344,17 @@ private fun MirrorFlow(garden: GardenPalette, onDismiss: () -> Unit, onUnlock: (
         IncomingCall(onDecline = onDismiss, onAccept = { accepted = true })
     } else {
         CheckFlow(garden, onDismiss, onUnlock, overlay = { MirrorTile() })
+    }
+}
+
+/** Simpler Video Call entry: same black brain call, then the live garden without the camera tile. */
+@Composable
+private fun BrainCallFlow(garden: GardenPalette, onDismiss: () -> Unit, onUnlock: (Int) -> Unit) {
+    var accepted by remember { mutableStateOf(false) }
+    if (!accepted) {
+        IncomingCall(onDecline = onDismiss, onAccept = { accepted = true })
+    } else {
+        CheckFlow(garden, onDismiss, onUnlock)
     }
 }
 

@@ -402,7 +402,13 @@ private fun BlockerCard(blocker: Blocker, state: SavedState, now: ZonedDateTime,
     }
     LipCard(onClick = onClick) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(glyphFor(blocker))
+            if (blocker.name.contains("work", ignoreCase = true) || blocker.name.contains("study", ignoreCase = true)) {
+                Box(Modifier.size(60.dp).clip(CircleShape).background(ink.inset), contentAlignment = Alignment.Center) {
+                    RotMascot(RotPose.Work, Modifier.size(58.dp))
+                }
+            } else {
+                IconBadge(glyphFor(blocker))
+            }
             Column(Modifier.padding(start = 14.dp).weight(1f)) {
                 Text(blocker.name, color = ink.ink, fontWeight = FontWeight.Bold, fontSize = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, color = ink.muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -495,7 +501,7 @@ private fun PresetCard(preset: BlockerPreset, onClick: () -> Unit) {
             drawPath(hill, Brush.verticalGradient(listOf(look.hill, look.bottom), startY = y, endY = size.height))
         }
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            RotMascot(look.pose, Modifier.size(width = 130.dp, height = 96.dp).offset(y = (-4).dp))
+            RotMascot(look.pose, Modifier.size(width = 148.dp, height = 112.dp).offset(y = (-6).dp))
             Text(preset.title, fontWeight = FontWeight.Black, fontFamily = Nunito, fontSize = 19.sp, color = Color(0xFF1C1C22), maxLines = 1)
             Text(
                 preset.subtitle,
@@ -779,9 +785,11 @@ private fun AppCell(app: TrackedApp, face: Color, modifier: Modifier, onRemove: 
             Text(
                 app.label,
                 color = blockColors().ink,
-                fontSize = 19.sp,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
         }

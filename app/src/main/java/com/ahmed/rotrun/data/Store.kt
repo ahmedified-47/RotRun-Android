@@ -411,6 +411,7 @@ class RotRunRepository(context: Context) {
         val styles = buildList {
             if (current.standardDialogue) add("standard")
             if (current.mirrorMode) add("mirror")
+            if (current.brainCall) add("call")
             if (current.quickCheck) add("quick")
             if (current.breathingExercise) add("breathing")
             if (current.friendCameo && current.cameoToday()) add("cameo")
@@ -672,6 +673,7 @@ class RotRunRepository(context: Context) {
         put("standardDialogue", state.standardDialogue)
         put("breathingExercise", state.breathingExercise)
         put("mirrorMode", state.mirrorMode)
+        put("brainCall", state.brainCall)
         put("quickCheck", state.quickCheck)
         put("friendCameo", state.friendCameo)
         put("streak", state.streak)
@@ -736,6 +738,7 @@ class RotRunRepository(context: Context) {
             standardDialogue = json.optBoolean("standardDialogue", true),
             breathingExercise = json.optBoolean("breathingExercise", true),
             mirrorMode = json.optBoolean("mirrorMode", true),
+            brainCall = json.optBoolean("brainCall", true),
             quickCheck = json.optBoolean("quickCheck", true),
             friendCameo = json.optBoolean("friendCameo", true),
             streak = json.optInt("streak", 1),
