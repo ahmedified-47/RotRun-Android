@@ -93,6 +93,9 @@ class RotRoutineReceiver : BroadcastReceiver() {
         val routine = RoutineStore.load(context).firstOrNull { it.id == id } ?: return
         if (!routine.enabled) return
         RotRoutineAlarms.deliver(context, routine.id, routine.message)
+        if (com.ahmed.rotrun.data.RotRunGraph.ready()) {
+            com.ahmed.rotrun.data.RotRunGraph.repo.recordRoutine(routine.message)
+        }
         if (routine.repeatKind != com.ahmed.rotrun.logic.RotRoutineRepeat.Once) {
             RotRoutineAlarms.schedule(context, routine)
         } else {

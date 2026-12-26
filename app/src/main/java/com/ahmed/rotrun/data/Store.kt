@@ -456,18 +456,20 @@ class RotRunRepository(context: Context) {
         _pulses.tryEmit(UiPulse.OpenChat)
     }
 
-    fun ingestRoutine(message: String) {
+    fun recordRoutine(message: String) {
         val text = message.trim()
         if (text.isEmpty()) return
         val prefs = app.getSharedPreferences("rotrun.flags", android.content.Context.MODE_PRIVATE)
-        val stamp = text
         val delivered = prefs.getString("routine.delivered", "").orEmpty().split('\n').filter { it.isNotBlank() }.toMutableList()
-        if (stamp !in delivered) {
-            delivered += stamp
-            while (delivered.size > 40) delivered.removeAt(0)
-            prefs.edit().putString("routine.delivered", delivered.joinToString("\n")).apply()
-            backend.noteFromRot(text)
-        }
+        if (text in delivered) return
+        delivered += text
+        while (delivered.size > 40) delivered.removeAt(0)
+        prefs.edit().putString("routine.delivered", delivered.joinToString("\n")).apply()
+        backend.noteFromRot(text)
+    }
+
+    fun ingestRoutine(message: String) {
+        recordRoutine(message)
         openChat()
     }
 
