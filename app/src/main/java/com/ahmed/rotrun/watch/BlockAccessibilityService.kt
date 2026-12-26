@@ -135,5 +135,13 @@ class BlockAccessibilityService : AccessibilityService() {
         fun dismiss() {
             live?.hide()
         }
+
+        fun refresh() {
+            val service = live ?: return
+            service.handler.post {
+                val packageName = UsageReader.foreground(service) ?: return@post
+                service.consider(packageName)
+            }
+        }
     }
 }

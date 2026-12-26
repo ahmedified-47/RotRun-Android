@@ -100,6 +100,7 @@ object UsageReader {
         }
         return UsageSnapshot(
             authorized = true,
+            day = Scoring.dayKey(today),
             todaySeconds = todaySeconds,
             drainSeconds = drainSeconds,
             pickups = pickups,

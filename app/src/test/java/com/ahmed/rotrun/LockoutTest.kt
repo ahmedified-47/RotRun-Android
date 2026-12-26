@@ -3,6 +3,9 @@ package com.ahmed.rotrun
 import com.ahmed.rotrun.logic.BlockRules
 import com.ahmed.rotrun.logic.BrainHealthLevel
 import com.ahmed.rotrun.logic.Lockout
+import com.ahmed.rotrun.logic.UsageGuard
+import com.ahmed.rotrun.logic.UsageReading
+import com.ahmed.rotrun.logic.lockoutShield
 import com.ahmed.rotrun.logic.RotRoutine
 import com.ahmed.rotrun.logic.RotRoutineChat
 import com.ahmed.rotrun.logic.RotRoutineRepeat
@@ -112,6 +115,64 @@ class LockoutTest {
         assertEquals(ShieldKind.Lockout, shieldDecision(lockedOut = true, focusActive = false))
         assertFalse(Lockout.active(enabled = false, health = 0))
         assertEquals(ShieldKind.Blocked, shieldDecision(lockedOut = false, focusActive = false))
+    }
+
+    @Test
+    fun turningLockoutOnAtZeroShowsCloseOnlyImmediately() {
+        val today = "2026-12-26"
+        assertEquals(
+            ShieldKind.Lockout,
+            lockoutShield(lockoutEnabled = true, health = 0, focusActive = false, snapshotDay = today, today = today),
+        )
+        val screen = shieldContent(ShieldKind.Lockout, "com.instagram.android", "Instagram", recoveryOn = false)
+        assertEquals("Close", screen.action)
+        assertEquals("Hard Lockout Active", screen.title)
+    }
+
+    @Test
+    fun aShorterSameDayReadingCannotClearAFreshZeroLockout() {
+        val today = "2026-12-26"
+        val drained = UsageReading(today, authorized = true, drainSeconds = 20_000)
+        val stale = UsageReading(today, authorized = true, drainSeconds = 60)
+        val kept = UsageGuard.merge(drained, stale, today)
+        assertEquals(20_000, kept.drainSeconds)
+        val health = UsageGuard.healthToday(kept, today, 0, BrainHealthLevel.Hard)
+        assertEquals(0, health)
+        assertEquals(
+            ShieldKind.Lockout,
+            lockoutShield(true, health, focusActive = false, snapshotDay = kept.day, today = today),
+        )
+        val unauthorized = UsageGuard.merge(drained, UsageReading(today, authorized = false, drainSeconds = 0), today)
+        assertEquals(20_000, unauthorized.drainSeconds)
+        assertTrue(unauthorized.authorized)
+    }
+
+    @Test
+    fun midnightClearsYesterdaysZeroLockout() {
+        val yesterday = UsageReading("2026-12-26", authorized = true, drainSeconds = 20_000)
+        val today = "2026-12-27"
+        assertEquals(null, UsageGuard.healthToday(yesterday, today, 0, BrainHealthLevel.Hard))
+        assertEquals(
+            ShieldKind.Blocked,
+            lockoutShield(true, health = 0, focusActive = false, snapshotDay = yesterday.day, today = today),
+        )
+        val fresh = UsageGuard.merge(yesterday, UsageReading(today, authorized = true, drainSeconds = 0), today)
+        assertEquals(today, fresh.day)
+        assertEquals(0, fresh.drainSeconds)
+        val health = UsageGuard.healthToday(fresh, today, 0, BrainHealthLevel.Hard)
+        assertTrue(health != null && health > 0)
+        assertEquals(ShieldKind.Blocked, lockoutShield(true, health, false, fresh.day, today))
+    }
+
+    @Test
+    fun focusCloseOnlyRestoresAskMyBrainUnlessLockoutHolds() {
+        val today = "2026-12-26"
+        assertEquals(ShieldKind.Focus, lockoutShield(false, 40, focusActive = true, today, today))
+        assertEquals("Close", shieldContent(ShieldKind.Focus, "com.instagram.android", "Instagram", false, 12).action)
+        assertEquals(ShieldKind.Blocked, lockoutShield(false, 40, focusActive = false, today, today))
+        assertEquals("Ask my brain", shieldContent(ShieldKind.Blocked, "com.instagram.android", "Instagram", false).action)
+        assertEquals(ShieldKind.Lockout, lockoutShield(true, 0, focusActive = false, today, today))
+        assertEquals(ShieldKind.Lockout, lockoutShield(true, 0, focusActive = true, today, today))
     }
 
     @Test

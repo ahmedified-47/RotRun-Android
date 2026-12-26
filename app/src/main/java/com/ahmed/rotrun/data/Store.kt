@@ -8,6 +8,8 @@ import com.ahmed.rotrun.logic.BlockRules
 import com.ahmed.rotrun.logic.BrainHealthLevel
 import com.ahmed.rotrun.logic.Lockout
 import com.ahmed.rotrun.logic.ShieldKind
+import com.ahmed.rotrun.logic.UsageGuard
+import com.ahmed.rotrun.logic.UsageReading
 import com.ahmed.rotrun.logic.PaywallGate
 import com.ahmed.rotrun.logic.Products
 import com.ahmed.rotrun.logic.Scoring
@@ -165,14 +167,15 @@ class RotRunRepository(context: Context) {
         _refreshing.value = true
         scope.launch {
             val snapshot = withContext(Dispatchers.Default) { UsageReader.read(app, _state.value) }
-            _usage.value = snapshot
+            applyUsage(snapshot)
+            val kept = _usage.value
             publishWidget()
             _refreshing.value = false
             withContext(Dispatchers.IO) {
-                backend.syncScreenTime(snapshot)
+                backend.syncScreenTime(kept)
                 backend.syncStreak(_state.value)
-                if (snapshot.authorized) {
-                    val xp = Scoring.dailyXp((snapshot.todaySeconds / 60).toInt(), _state.value.goalHours * 60, _state.value.askBrainCount, _state.value.ransomDebit, _state.value.recoveryXp)
+                if (kept.authorized) {
+                    val xp = Scoring.dailyXp((kept.todaySeconds / 60).toInt(), _state.value.goalHours * 60, _state.value.askBrainCount, _state.value.ransomDebit, _state.value.recoveryXp)
                     backend.syncXp(xp, "You")
                 }
             }
@@ -330,6 +333,7 @@ class RotRunRepository(context: Context) {
         )
         update { it.copy(focus = session) }
         com.ahmed.rotrun.watch.ShieldSession.release()
+        refreshShields()
         val target = if (legendary || targetMinutes == null) "As long as you can!" else "${targetMinutes}m"
         val apps = if (scopeName == "brainrot") "Brainrot Apps" else "All Apps"
         val legend = if (legendary) " · Legendary" else ""
@@ -341,6 +345,7 @@ class RotRunRepository(context: Context) {
         val before = _state.value.recoveryXp
         update { expireFocus(it, force = true) }
         com.ahmed.rotrun.watch.ShieldSession.release()
+        refreshShields()
         if (had) toast("Focus ended")
         afterRecovery(before)
     }
@@ -351,6 +356,8 @@ class RotRunRepository(context: Context) {
         if (System.currentTimeMillis() - session.startedAt < target * 60_000L) return
         val before = _state.value.recoveryXp
         update { expireFocus(it, force = false) }
+        com.ahmed.rotrun.watch.ShieldSession.release()
+        refreshShields()
         afterRecovery(before)
     }
 
@@ -438,14 +445,20 @@ class RotRunRepository(context: Context) {
         return styles.randomOrNull()
     }
 
-    /** Current Brain Health, or null while usage access is off. */
+    /** Current Brain Health, or null while usage access is off or the reading is not from today. */
     fun health(): Int? {
+        rollOpenDay()
         val current = _state.value
         val usage = _usage.value
-        return Scoring.shownHealth(usage.authorized, usage.drainSeconds, current.focusMinutesToday(), BrainHealthLevel.fromLabel(current.brainHealth))
+        return UsageGuard.healthToday(
+            UsageReading(usage.day, usage.authorized, usage.drainSeconds, usage.todaySeconds),
+            Scoring.dayKey(),
+            current.focusMinutesToday(),
+            BrainHealthLevel.fromLabel(current.brainHealth),
+        )
     }
 
-    /** True while the 0% lockout toggle is on and Brain Health sits at 0%. */
+    /** True while the 0% lockout toggle is on and today's Brain Health sits at 0%. */
     fun lockedOut(): Boolean {
         val current = _state.value
         if (!current.zeroLockout) return false
@@ -466,7 +479,14 @@ class RotRunRepository(context: Context) {
 
     fun setZeroLockout(on: Boolean) {
         update { it.copy(zeroLockout = on, focusRecovery = if (on) it.focusRecovery else false) }
-        if (on) refreshUsage() else com.ahmed.rotrun.watch.ShieldSession.release()
+        if (on) {
+            quietAt = 0L
+            applyUsage(UsageReader.read(app, _state.value))
+            refreshUsage()
+        } else {
+            com.ahmed.rotrun.watch.ShieldSession.release()
+        }
+        refreshShields()
     }
 
     fun openChat() {
@@ -504,6 +524,7 @@ class RotRunRepository(context: Context) {
         )
         update { it.copy(focus = session) }
         com.ahmed.rotrun.watch.ShieldSession.release()
+        refreshShields()
         toast("Recovery Focus started · ${Lockout.RECOVERY_MINUTES}m")
         return true
     }
@@ -514,11 +535,35 @@ class RotRunRepository(context: Context) {
     /** Keeps Brain Health fresh for the services without the backend sync refreshUsage does. */
     private fun refreshQuietly() {
         val now = System.currentTimeMillis()
-        if (now - quietAt < 60_000L) return
+        val wait = if (_state.value.zeroLockout) 5_000L else 60_000L
+        if (now - quietAt < wait) return
         quietAt = now
         scope.launch {
-            _usage.value = withContext(Dispatchers.Default) { UsageReader.read(app, _state.value) }
+            applyUsage(withContext(Dispatchers.Default) { UsageReader.read(app, _state.value) })
         }
+    }
+
+    private fun applyUsage(snapshot: UsageSnapshot) {
+        val today = Scoring.dayKey()
+        val previous = _usage.value
+        val merged = UsageGuard.merge(
+            UsageReading(previous.day, previous.authorized, previous.drainSeconds, previous.todaySeconds),
+            UsageReading(snapshot.day, snapshot.authorized, snapshot.drainSeconds, snapshot.todaySeconds),
+            today,
+        )
+        _usage.value = if (merged.authorized && merged.day == today && snapshot.day == today && snapshot.authorized) {
+            snapshot.copy(day = today, drainSeconds = merged.drainSeconds, todaySeconds = merged.todaySeconds)
+        } else if (merged.authorized && merged.day == today) {
+            previous.copy(day = today, authorized = true, drainSeconds = merged.drainSeconds, todaySeconds = merged.todaySeconds)
+        } else {
+            UsageSnapshot(day = today)
+        }
+        publishWidget()
+    }
+
+    private fun refreshShields() {
+        com.ahmed.rotrun.watch.BlockAccessibilityService.refresh()
+        com.ahmed.rotrun.watch.BlockWatchService.refresh()
     }
 
     fun isBlocked(packageName: String, safety: Set<String>): Boolean {
@@ -614,6 +659,12 @@ class RotRunRepository(context: Context) {
         if (changed) {
             publishWidget()
             WatchController.sync(app, _state.value)
+        }
+        val usageDay = _usage.value.day
+        if (usageDay.isNotBlank() && usageDay != Scoring.dayKey()) {
+            quietAt = 0L
+            refreshUsage()
+            refreshShields()
         }
     }
 

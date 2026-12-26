@@ -185,6 +185,7 @@ data class DayUsage(val day: String, val label: String, val seconds: Long)
 
 data class UsageSnapshot(
     val authorized: Boolean = false,
+    val day: String = "",
     val todaySeconds: Long = 0,
     val drainSeconds: Long = 0,
     val pickups: Int = 0,

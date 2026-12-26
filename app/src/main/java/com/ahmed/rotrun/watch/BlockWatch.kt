@@ -239,5 +239,10 @@ class BlockWatchService : Service() {
         fun dismiss() {
             live?.hideOverlay()
         }
+
+        fun refresh() {
+            val service = live ?: return
+            service.handler.post { service.checkForeground() }
+        }
     }
 }
