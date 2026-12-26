@@ -26,8 +26,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import com.ahmed.rotrun.R
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -129,11 +132,11 @@ private fun HomeHero(scene: HomeScene, state: SavedState, health: Int?, refreshi
         }
         HomeRot(
             energy = energyFor(health),
-            accessory = if (energyFor(health) == RotEnergy.Low) RotAccessory.None else accessoryFor(state.theme),
+            theme = state.theme,
             interactive = true,
             onTap = onTalk,
             onLongPress = onTalk,
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = top + 70.dp).fillMaxWidth().height(228.dp),
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = top + 78.dp).size(width = 199.dp, height = 166.dp),
         )
     }
 }
@@ -141,26 +144,53 @@ private fun HomeHero(scene: HomeScene, state: SavedState, health: Int?, refreshi
 @Composable
 private fun HeaderRefresh(scene: HomeScene, refreshing: Boolean, onRefresh: () -> Unit) {
     Box(
-        Modifier.size(44.dp).clip(CircleShape)
-            .background(if (scene.light) Color.White else Color.White.copy(alpha = 0.92f))
+        Modifier.size(36.dp).clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.22f))
             .clickable(enabled = !refreshing, onClick = onRefresh)
             .semantics { contentDescription = "Refresh" },
         contentAlignment = Alignment.Center,
     ) {
-        Text("↻", color = Color(0xFF1C1C1E), fontWeight = FontWeight.Black, fontSize = 20.sp)
+        val tint = if (scene.light) scene.ink else Color.White
+        Canvas(Modifier.size(18.dp)) {
+            val stroke = 2.2.dp.toPx()
+            drawArc(
+                color = tint,
+                startAngle = 40f,
+                sweepAngle = 280f,
+                useCenter = false,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+            )
+            val tip = androidx.compose.ui.graphics.Path().apply {
+                moveTo(size.width * 0.72f, size.height * 0.08f)
+                lineTo(size.width * 0.98f, size.height * 0.22f)
+                lineTo(size.width * 0.70f, size.height * 0.38f)
+                close()
+            }
+            drawPath(tip, tint)
+        }
     }
 }
 
 @Composable
-private fun TalkRotButton(onTalk: () -> Unit) {
+private fun TalkRotButton(onTalk: () -> Unit, unread: Boolean = false) {
     Box(
-        Modifier.size(44.dp).clip(CircleShape)
-            .background(Color.White)
-            .clickable(onClick = onTalk)
-            .semantics { contentDescription = "Talk to Rot" },
+        Modifier.size(44.dp).clickable(onClick = onTalk).semantics { contentDescription = "Talk to Rot" },
         contentAlignment = Alignment.Center,
     ) {
-        RotMascot(RotPose.Happy, Modifier.size(34.dp), animated = false)
+        Box(
+            Modifier.size(40.dp).shadow(3.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.28f), spotColor = Color.Black.copy(alpha = 0.28f))
+                .clip(CircleShape).background(Color.White),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.rot_wave_happy),
+                contentDescription = null,
+                modifier = Modifier.size(36.dp),
+            )
+        }
+        if (unread) {
+            Box(Modifier.align(Alignment.TopEnd).size(10.dp).clip(CircleShape).background(Color(0xFFF24752)))
+        }
     }
 }
 

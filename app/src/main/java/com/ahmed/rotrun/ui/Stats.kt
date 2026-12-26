@@ -162,7 +162,7 @@ private fun FocusStory(weekLabel: String, healthLabel: String, yearLabel: String
         StoryText("focus time this week,", fill = true)
         StoryLine {
             StoryText("regaining")
-            StoryChip(healthLabel) { Image(painterResource(R.drawable.rot_mascot), contentDescription = "Rot", modifier = Modifier.size(16.dp)) }
+            StoryChip(healthLabel) { Image(painterResource(R.drawable.rot_wave_happy), contentDescription = "Rot", modifier = Modifier.size(16.dp)) }
         }
         StoryText("of your brain health.", fill = true)
         StoryText("With this average, you're on", fill = true)

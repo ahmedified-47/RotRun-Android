@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -58,7 +59,14 @@ fun TalkSheet(repo: RotRunRepository, onClose: () -> Unit) {
     CompositionLocalProvider(LocalContentColor provides rot().ink) {
     Column(Modifier.fillMaxSize().background(rot().page).statusBarsPadding().navigationBarsPadding().padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Talk to Rot", fontWeight = FontWeight.Bold, fontSize = 22.sp)
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Image(
+                    painter = androidx.compose.ui.res.painterResource(com.ahmed.rotrun.R.drawable.rot_wave_happy),
+                    contentDescription = "Rot",
+                    modifier = Modifier.size(64.dp),
+                )
+                Text("Talk to Rot", fontWeight = FontWeight.Bold, fontSize = 22.sp)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("Routines", color = Melt.Action, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { routinesOpen = true })
                 Text("Close", color = Melt.Action, modifier = Modifier.clickable {
@@ -102,13 +110,28 @@ fun TalkSheet(repo: RotRunRepository, onClose: () -> Unit) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 if (turns.isEmpty()) Text("Hey, how are you? How can I help you?", modifier = Modifier.padding(vertical = 8.dp))
                 turns.forEach { (role, content) ->
-                    Text(
-                        content,
-                        modifier = Modifier.padding(vertical = 4.dp).fillMaxWidth().background(
-                            if (role == "user") Color(0xFFE8F1FF) else Color(0xFFF2F2F7),
-                            RoundedCornerShape(12.dp),
-                        ).padding(10.dp),
-                    )
+                    val user = role == "user"
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalArrangement = if (user) Arrangement.End else Arrangement.Start,
+                        verticalAlignment = androidx.compose.ui.Alignment.Bottom,
+                    ) {
+                        if (!user) {
+                            Image(
+                                painter = androidx.compose.ui.res.painterResource(com.ahmed.rotrun.R.drawable.rot_wave_happy),
+                                contentDescription = null,
+                                modifier = Modifier.padding(end = 8.dp).size(32.dp),
+                            )
+                        }
+                        Text(
+                            content,
+                            color = if (user) Color.White else rot().ink,
+                            modifier = Modifier.background(
+                                if (user) Color(0xFF007AFF) else Color(0xFFF2F2F7),
+                                RoundedCornerShape(20.dp),
+                            ).padding(horizontal = 14.dp, vertical = 11.dp),
+                        )
+                    }
                 }
             }
             note?.let { Text(it, color = Melt.House, modifier = Modifier.padding(vertical = 6.dp)) }

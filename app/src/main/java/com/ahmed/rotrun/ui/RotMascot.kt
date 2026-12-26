@@ -49,15 +49,36 @@ fun energyFor(health: Int?): RotEnergy = when {
     else -> RotEnergy.Low
 }
 
-/** Streak-theme extras worn by the Home Rot. */
-enum class RotAccessory { None, FlowerCrown, Lotus, ReadingGlasses, WizardHat }
+/** Theme costume names. Home swaps pose sprites. It never draws a costume on top of Rot. */
+fun homeCostume(theme: String): String = when (theme) {
+    "Sunrise" -> "flower"
+    "Zen" -> "zen"
+    "Twilight" -> "scholar"
+    "Cosmic" -> "robe"
+    else -> "none"
+}
 
-fun accessoryFor(theme: String): RotAccessory = when (theme) {
-    "Sunrise" -> RotAccessory.FlowerCrown
-    "Zen" -> RotAccessory.Lotus
-    "Twilight" -> RotAccessory.ReadingGlasses
-    "Cosmic" -> RotAccessory.WizardHat
-    else -> RotAccessory.None
+fun homeSprite(energy: RotEnergy, seconds: Double, theme: String): RotPose {
+    val band = when (energy) {
+        RotEnergy.Low -> 0
+        RotEnergy.Mid -> 1
+        RotEnergy.High -> 2
+    }
+    if (band <= 0) {
+        val poses = listOf(RotPose.PhoneSad, RotPose.Dizzy, RotPose.Sick, RotPose.PhoneSad)
+        return poses[(seconds / 4.0).toInt().mod(poses.size)]
+    }
+    val costume = homeCostume(theme)
+    val poses = when (costume) {
+        "zen" -> listOf(RotPose.Breathing, RotPose.Happy, RotPose.Morning)
+        "scholar" -> listOf(RotPose.Work, RotPose.Morning, RotPose.Happy)
+        "flower" -> listOf(RotPose.Grass, RotPose.Happy, RotPose.Cheer)
+        "robe" -> listOf(RotPose.Morning, RotPose.Happy, RotPose.Cheer)
+        else -> if (band == 2) listOf(RotPose.Happy, RotPose.Morning, RotPose.Cheer, RotPose.Happy, RotPose.Grass)
+        else listOf(RotPose.Morning, RotPose.Work, RotPose.Happy, RotPose.Watch)
+    }
+    val beat = if (costume == "none") 3.2 else 3.4
+    return poses[(seconds / beat).toInt().mod(poses.size)]
 }
 
 /** Fixed poses for interventions, shields, presets and small badges. Each one keeps moving. */
@@ -97,7 +118,7 @@ internal fun RotPose.sprite(): Int = when (this) {
 fun HomeRot(
     energy: RotEnergy,
     modifier: Modifier = Modifier,
-    accessory: RotAccessory = RotAccessory.None,
+    theme: String = "Grassy",
     intro: Boolean = true,
     interactive: Boolean = false,
     onLongPress: (() -> Unit)? = null,
@@ -119,89 +140,50 @@ fun HomeRot(
         Modifier
     }
     val ms = clock.value
-    val pose = homePose(ms, energy, tapAt)
-    val roam = homeRoam(ms, energy)
-    val bob = homeBob(ms, energy)
-    val tilt = homeTilt(ms, energy, tapAt)
-    val hop = if (tapAt >= 0 && ms - tapAt in 0..700) {
-        val t = (ms - tapAt) / 700f
-        -18f * sin(t * PI.toFloat())
-    } else {
-        0f
+    val t = ms / 1000.0
+    val pose = homeSprite(energy, t, theme)
+    val stepRate = if (energy == RotEnergy.Low) 1.7 else 2.6
+    val step = t * stepRate
+    val hop = abs(sin(step * PI)).toFloat()
+    val roamAmp = if (energy == RotEnergy.Low) 26f else 52f
+    val roam = sin(t * 0.62).toFloat()
+    val facing = if (cos(t * 0.62) >= 0) 1f else -1f
+    val landing = 1f - hop
+    var scaleX = 1f + landing * 0.09f
+    var scaleY = 1f - landing * 0.08f
+    var y = -hop * if (energy == RotEnergy.Low) 9f else 18f
+    var tilt = roam * if (energy == RotEnergy.Low) 5f else 9f
+    val tapAge = if (tapAt >= 0) (ms - tapAt) / 1000f else -1f
+    if (tapAge in 0f..1f) {
+        val tapHop = if (tapAge < 0.62f) sin((tapAge / 0.62f) * PI.toFloat()) else 0f
+        y -= (if (energy == RotEnergy.Low) 16f else 28f) * tapHop
+        scaleY += 0.08f * tapHop
+        if (tapAge > 0.62f && tapAge < 0.86f) {
+            val land = (tapAge - 0.62f) / 0.24f
+            scaleX += 0.10f * (1f - land)
+            scaleY -= 0.08f * (1f - land)
+        }
     }
     Box(modifier.then(tap).semantics { contentDescription = "Rot" }, contentAlignment = Alignment.BottomCenter) {
-        Box(
-            Modifier.fillMaxHeight().aspectRatio(1f).graphicsLayer {
-                translationX = roam * size.width
-                translationY = bob + hop
-                rotationZ = tilt
-                val squash = 1f + 0.025f * sin(ms / 420.0).toFloat()
-                val grow = if (intro) 1.18f else 1.12f
-                scaleX = squash * grow
-                scaleY = (2f - squash) * grow
-            },
-        ) {
-            Image(
-                painter = painterResource(pose.sprite()),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
+        Canvas(Modifier.fillMaxSize()) {
+            drawOval(
+                Color.Black.copy(alpha = 0.16f),
+                topLeft = Offset(size.width * 0.28f, size.height * 0.86f),
+                size = Size(size.width * 0.44f, size.height * 0.08f),
             )
-            if (accessory != RotAccessory.None) {
-                Canvas(Modifier.fillMaxSize()) { drawHomeAccessory(accessory) }
-            }
         }
-    }
-}
-
-private fun DrawScope.drawHomeAccessory(accessory: RotAccessory) {
-    val w = size.width
-    val h = size.height
-    when (accessory) {
-        RotAccessory.FlowerCrown -> {
-            listOf(0.30f, 0.40f, 0.50f, 0.60f, 0.70f).forEachIndexed { index, x ->
-                val c = Offset(w * x, h * (0.20f + if (index == 0 || index == 4) 0.03f else 0f))
-                val petal = if (index % 2 == 0) Color(0xFFFF8FB1) else Color.White
-                for (j in 0 until 5) {
-                    val a = j * 2f * PI.toFloat() / 5f
-                    drawCircle(petal, w * 0.018f, c + Offset(cos(a) * w * 0.018f, sin(a) * w * 0.018f))
-                }
-                drawCircle(Color(0xFFF5C542), w * 0.012f, c)
-            }
-        }
-        RotAccessory.Lotus -> {
-            val cx = w * 0.50f
-            val cy = h * 0.88f
-            drawOval(Color(0xFF7CC48A), Offset(cx - w * 0.16f, cy), Size(w * 0.32f, h * 0.045f))
-            listOf(-0.11f, -0.055f, 0f, 0.055f, 0.11f).forEach { dx ->
-                drawOval(
-                    Color(0xFFF6A6C1),
-                    Offset(cx + w * dx - w * 0.032f, cy - h * 0.075f),
-                    Size(w * 0.064f, h * 0.09f),
-                )
-            }
-            drawCircle(Color(0xFFF5C542), w * 0.018f, Offset(cx, cy - h * 0.02f))
-        }
-        RotAccessory.ReadingGlasses -> {
-            val y = h * 0.42f
-            val r = w * 0.07f
-            drawCircle(Color(0xFF2A2118), r, Offset(w * 0.40f, y), style = Stroke(w * 0.012f))
-            drawCircle(Color(0xFF2A2118), r, Offset(w * 0.58f, y), style = Stroke(w * 0.012f))
-            drawLine(Color(0xFF2A2118), Offset(w * 0.47f, y), Offset(w * 0.51f, y), w * 0.012f, StrokeCap.Round)
-        }
-        RotAccessory.WizardHat -> {
-            val hat = Path().apply {
-                moveTo(w * 0.32f, h * 0.22f)
-                quadraticTo(w * 0.46f, h * 0.10f, w * 0.54f, h * 0.02f)
-                quadraticTo(w * 0.60f, h * 0.08f, w * 0.70f, h * 0.22f)
-                close()
-            }
-            drawPath(hat, Color(0xFF5B3FB8))
-            drawPath(hat, Color(0xFF2A2118), style = Stroke(w * 0.012f, join = StrokeJoin.Round))
-            drawOval(Color(0xFF4A32A0), Offset(w * 0.28f, h * 0.19f), Size(w * 0.44f, h * 0.07f))
-            drawCircle(Color(0xFFF5C542), w * 0.025f, Offset(w * 0.50f, h * 0.12f))
-        }
-        RotAccessory.None -> Unit
+        Image(
+            painter = painterResource(pose.sprite()),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                translationX = roam * roamAmp
+                translationY = y
+                rotationZ = tilt
+                this.scaleX = scaleX * facing
+                this.scaleY = scaleY
+            },
+        )
     }
 }
 

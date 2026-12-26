@@ -8,6 +8,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -107,54 +110,158 @@ fun InterventionFlow(
         "breathing" -> BreathingFlow(garden, onDismiss, onUnlock)
         "mirror", "call" -> MirrorFlow(garden, onDismiss, onUnlock)
         "cameo" -> CameoFlow(garden, friend, state.cameoKind, name, repo, onDismiss, onUnlock)
-        "standard" -> StandardDialogueFlow(garden, onDismiss, onUnlock)
+        "standard" -> StandardDialogueFlow(name, friend, onDismiss, onUnlock)
         "quick" -> CheckFlow(garden, onDismiss, onUnlock)
-        else -> StandardDialogueFlow(garden, onDismiss, onUnlock)
+        else -> StandardDialogueFlow(name, friend, onDismiss, onUnlock)
     }
 }
 
-/** Standard Dialogue on the garden. This is not the Quick Check plead screen. */
+/** iMessage-style Standard Dialogue. Quick Check stays on the garden CheckFlow. */
 @Composable
-private fun StandardDialogueFlow(garden: GardenPalette, onDismiss: () -> Unit, onUnlock: (Int) -> Unit) {
-    var beat by remember { mutableStateOf("ask") }
+internal fun StandardDialogueFlow(appName: String, friend: String?, onDismiss: () -> Unit, onUnlock: (Int) -> Unit) {
+    val blue = Color(0xFF007AFF)
+    val red = Color(0xFFFF3B30)
+    val sky = Color(0xFFB8E0FA)
+    var lines by remember { mutableStateOf(listOf<Pair<Boolean, String>>()) }
+    var beat by remember { mutableStateOf("intro") }
     var minutes by remember { mutableIntStateOf(10) }
-    val unlock by rememberUpdatedState(onUnlock)
-    if (beat == "ouch") {
-        LaunchedEffect(minutes) {
-            delay(2800)
-            unlock(minutes)
-        }
+    val stamp = remember {
+        val format = java.text.SimpleDateFormat("h:mm a", java.util.Locale.US)
+        "Today " + format.format(java.util.Date()).lowercase(java.util.Locale.US)
     }
-    GardenStage(
-        garden = garden,
-        pose = when (beat) {
-            "limit" -> RotPose.Annoyed
-            "ouch" -> RotPose.Sick
-            else -> RotPose.Pleading
-        },
-        line = when (beat) {
-            "limit" -> "alright. how long are we talking?"
-            "ouch" -> "ok. $minutes minutes. this still hurts."
-            else -> "yo it's me. brain. you really gotta open this?"
-        },
-    ) {
-        when (beat) {
-            "ask" -> {
-                PillButton("nah, you're right", Color(0xFF2F86F6), Color(0xFF1B63CC), Color.White, onDismiss)
-                TextAction("yes i really do") { beat = "limit" }
+    LaunchedEffect(Unit) {
+        delay(380)
+        lines = lines + (true to "yo it's me. brain")
+        delay(520)
+        if (!friend.isNullOrBlank()) {
+            lines = lines + (true to "$friend left a note.")
+            delay(420)
+            lines = lines + (true to "Opening $appName anyway?")
+        } else {
+            lines = lines + (true to "you really gotta open this?")
+        }
+        delay(280)
+        beat = "yesno"
+    }
+    Column(Modifier.fillMaxSize().background(Color.White).statusBarsPadding().navigationBarsPadding()) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).clickable(onClick = onDismiss), verticalAlignment = Alignment.CenterVertically) {
+                Text("‹", color = blue, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                Text(appName, color = blue, fontSize = 17.sp, modifier = Modifier.padding(start = 3.dp))
             }
-            "limit" -> {
-                listOf(10, 20, 30).forEach { value ->
-                    PillButton("$value mins", Color.White, Color(0xFFC4C4C8), Color(0xFF1C1C1E)) {
-                        minutes = value
-                        beat = "ouch"
+            Box(Modifier.size(78.dp).clip(CircleShape).background(sky), contentAlignment = Alignment.Center) {
+                Image(
+                    painter = androidx.compose.ui.res.painterResource(com.ahmed.rotrun.R.drawable.rot_bedtime_sleep),
+                    contentDescription = "Rot",
+                    modifier = Modifier.size(72.dp).offset(y = 4.dp),
+                )
+            }
+            Row(
+                Modifier.padding(top = 8.dp).clip(CircleShape).background(Color(0xFFF2F2F7)).border(1.dp, Color(0xFFD1D1D6), CircleShape).padding(horizontal = 14.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Your Brain", color = Color(0xFF1C1C1E), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("›", color = Color(0xFF8E8E93), fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
+            }
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Text(stamp, color = Color(0xFF8E8E93), fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp))
+            lines.forEachIndexed { index, (brain, text) ->
+                val grouped = index > 0 && lines[index - 1].first == brain
+                Row(Modifier.fillMaxWidth().padding(top = if (grouped) 2.dp else 8.dp), horizontalArrangement = if (brain) Arrangement.Start else Arrangement.End) {
+                    Text(
+                        text,
+                        color = if (brain) Color.White else Color(0xFF1C1C1E),
+                        fontSize = 17.sp,
+                        modifier = Modifier.clip(
+                            RoundedCornerShape(
+                                topStart = 18.dp,
+                                topEnd = 18.dp,
+                                bottomStart = if (brain && !grouped) 5.dp else 18.dp,
+                                bottomEnd = if (!brain && !grouped) 5.dp else 18.dp,
+                            ),
+                        ).background(if (brain) blue else Color(0xFFE9E9EB)).padding(horizontal = 14.dp, vertical = 9.dp),
+                    )
+                }
+            }
+            if (beat == "yesno" || beat == "duration") {
+                Column(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Tap to reply ↓", color = Color(0xFF8E8E93), fontSize = 13.sp)
+                    if (beat == "yesno") {
+                        ReplyPill("nah, you're right", blue) {
+                            beat = "closing"
+                        }
+                        ReplyPill("yes i really do", blue) { beat = "yes" }
+                    } else {
+                        listOf(10, 20, 30).forEach { value ->
+                            ReplyPill("$value mins", blue) {
+                                minutes = value
+                                beat = "picked"
+                            }
+                        }
+                        ReplyPill("actually nevermind", blue, onDismiss)
                     }
                 }
-                TextAction("actually nevermind", onDismiss)
             }
-            else -> Spacer(Modifier.height(1.dp))
+        }
+        if (beat == "confirm") {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(
+                    "Actually I don't need this",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().clip(CircleShape).background(blue).clickable(onClick = onDismiss).padding(vertical = 16.dp),
+                )
+                Text(
+                    "Open the app and rot",
+                    color = red,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 17.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().clickable { onUnlock(minutes) }.padding(vertical = 6.dp),
+                )
+            }
         }
     }
+    LaunchedEffect(beat) {
+        when (beat) {
+            "closing" -> {
+                lines = lines + (false to "nah, you're right")
+                delay(400)
+                lines = lines + (true to "bet. go live.")
+                delay(850)
+                onDismiss()
+            }
+            "yes" -> {
+                lines = lines + (false to "yes i really do")
+                delay(450)
+                lines = lines + (true to "alright more rot it is 🥱")
+                delay(480)
+                lines = lines + (true to "so how long?")
+                delay(250)
+                beat = "duration"
+            }
+            "picked" -> {
+                lines = lines + (false to "$minutes mins")
+                delay(420)
+                lines = lines + (true to "ok lol go for it")
+                delay(280)
+                beat = "confirm"
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReplyPill(title: String, blue: Color, onClick: () -> Unit) {
+    Text(
+        title,
+        color = blue,
+        fontSize = 16.sp,
+        modifier = Modifier.clip(CircleShape).border(1.5.dp, blue, CircleShape).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp),
+    )
 }
 
 private enum class Step { Ask, Limit, Ouch }

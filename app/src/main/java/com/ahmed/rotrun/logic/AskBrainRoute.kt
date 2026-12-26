@@ -3,7 +3,7 @@ package com.ahmed.rotrun.logic
 /**
  * Ask my brain routing.
  * Standard Dialogue stays available whenever its toggle is on.
- * Quick Check is offered only when Standard Dialogue is off, so it cannot replace the dialogue.
+ * Quick Check stays in the random pool whenever its own toggle is on.
  * If every style is off, Standard Dialogue is the default.
  */
 object AskBrainRoute {
@@ -17,7 +17,7 @@ object AskBrainRoute {
         val styles = buildList {
             if (standardDialogue) add("standard")
             if (mirrorMode) add("mirror")
-            if (quickCheck && !standardDialogue) add("quick")
+            if (quickCheck) add("quick")
             if (breathingExercise) add("breathing")
             if (friendCameo) add("cameo")
         }

@@ -10,7 +10,7 @@
         android:layout_width="48dp"
         android:layout_height="48dp"
         android:contentDescription="Rot"
-        android:src="@drawable/rot_mascot" />
+        android:src="@drawable/rot_wave_happy" />
 
     <TextView
         android:layout_width="wrap_content"

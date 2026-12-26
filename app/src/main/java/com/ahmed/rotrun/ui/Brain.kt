@@ -35,7 +35,7 @@ fun CartoonBrain(style: BrainStyle, modifier: Modifier = Modifier, animated: Boo
         label = "breath",
     )
     Image(
-        painter = painterResource(R.drawable.rot_mascot),
+        painter = painterResource(R.drawable.rot_wave_happy),
         contentDescription = "Rot",
         contentScale = ContentScale.Fit,
         modifier = modifier.graphicsLayer {

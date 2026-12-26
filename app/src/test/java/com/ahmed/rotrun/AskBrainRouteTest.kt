@@ -8,7 +8,7 @@ import org.junit.Test
 
 class AskBrainRouteTest {
     @Test
-    fun standardDialogueOnNeverLetsQuickCheckHijackAskMyBrain() {
+    fun quickCheckStaysInThePoolWhenItsToggleIsOn() {
         val styles = AskBrainRoute.choices(
             standardDialogue = true,
             mirrorMode = false,
@@ -16,13 +16,9 @@ class AskBrainRouteTest {
             breathingExercise = false,
             friendCameo = false,
         )
-        assertEquals(listOf("standard"), styles)
-        repeat(40) {
-            val mode = AskBrainRoute.choose(styles)
-            assertEquals("standard", mode)
-            assertEquals("standard-dialogue", AskBrainRoute.screen(mode))
-            assertFalse(AskBrainRoute.screen(mode) == "quick-check")
-        }
+        assertEquals(listOf("standard", "quick"), styles)
+        assertEquals("standard-dialogue", AskBrainRoute.screen("standard"))
+        assertEquals("quick-check", AskBrainRoute.screen("quick"))
     }
 
     @Test
@@ -42,7 +38,7 @@ class AskBrainRouteTest {
     }
 
     @Test
-    fun quickCheckOpensOnlyWhenStandardDialogueIsOff() {
+    fun quickCheckOpensWhenStandardDialogueIsOff() {
         val styles = AskBrainRoute.choices(
             standardDialogue = false,
             mirrorMode = false,
@@ -64,9 +60,9 @@ class AskBrainRouteTest {
         val mode = AskBrainRoute.choose(
             AskBrainRoute.choices(savedStandardOn, mirrorMode = true, quickCheck = savedQuickOn, breathingExercise = true, friendCameo = true),
         ) { pool ->
-            assertFalse(pool.contains("quick"))
+            assertTrue(pool.contains("quick"))
             assertTrue(pool.contains("standard"))
-            pool.first()
+            "standard"
         }
         assertEquals("standard", mode)
         assertEquals("standard-dialogue", AskBrainRoute.screen(mode))
