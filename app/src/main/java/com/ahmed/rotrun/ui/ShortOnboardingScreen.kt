@@ -210,7 +210,7 @@ fun ShortOnboardingScreen(repo: RotRunRepository) {
                             onUpgrade = {
                                 picking = false
                                 repo.toast(BlockRules.FREE_LIMIT_MESSAGE)
-                                repo.requestPaywall()
+                                if (com.ahmed.rotrun.logic.ShortOnboarding.freeLimitOpensPaywall()) repo.requestPaywall()
                             },
                         )
                     }

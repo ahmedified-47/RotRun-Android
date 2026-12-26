@@ -44,6 +44,11 @@ class ShortOnboardingTest {
     }
 
     @Test
+    fun onboardingFreeLimitDoesNotOpenThePaywall() {
+        assertFalse(ShortOnboarding.freeLimitOpensPaywall())
+    }
+
+    @Test
     fun backStaysInsideTheShortFlow() {
         val setup = freshState().copy(onboardingStep = ShortOnboardingStep.Setup.raw)
         assertEquals(ShortOnboardingStep.Permissions.raw, ShortOnboarding.back(setup).onboardingStep)
