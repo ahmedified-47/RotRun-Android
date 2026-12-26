@@ -63,7 +63,7 @@ fun GetAccessPaywall(
             }
             Spacer(Modifier.weight(1f))
         }
-        CartoonBrain(BrainStyle.Meadow, Modifier.size(120.dp), animated = false)
+        AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(120.dp))
         Text(
             "RotRun Premium",
             color = chrome.ink,
@@ -176,7 +176,7 @@ fun OneTimeOffer(
             fontSize = 13.sp,
             modifier = Modifier.padding(top = 12.dp).rotate(-6f).clip(CircleShape).background(Melt.Orange).padding(horizontal = 14.dp, vertical = 6.dp),
         )
-        CartoonBrain(BrainStyle.Meadow, Modifier.padding(top = 8.dp).size(88.dp), animated = false)
+        AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.padding(top = 8.dp).size(88.dp))
         Text(if (off > 0) "$off% off your first year" else "A one-time yearly offer", color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 22.sp, textAlign = TextAlign.Center)
         Text(
             "Pay up front for the first year. Then it renews automatically.",
@@ -276,7 +276,7 @@ private fun PlanCard(id: String, selected: Boolean, onClick: () -> Unit) {
 private fun FeatureRow(symbol: String, tint: Color, title: String, body: String, mascot: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (mascot) {
-            CartoonBrain(BrainStyle.Meadow, Modifier.padding(end = 8.dp).size(32.dp), animated = false)
+            AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.padding(end = 8.dp).size(32.dp))
         } else {
             Text(symbol, color = tint, fontSize = 22.sp, modifier = Modifier.width(32.dp))
         }

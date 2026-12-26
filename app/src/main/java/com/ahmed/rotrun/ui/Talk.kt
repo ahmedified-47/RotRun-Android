@@ -63,7 +63,7 @@ fun TalkSheet(repo: RotRunRepository, onClose: () -> Unit) {
             })
         }
         if (!signedIn) {
-            CartoonBrain(BrainStyle.Meadow, Modifier.padding(vertical = 16.dp).size(120.dp))
+            AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.padding(vertical = 16.dp).size(120.dp))
             Text("Sign in with Google to talk to your brain. Your conversations help it learn about you and give better advice.")
             PrimaryButton("Sign in with Google") {
                 val activity = context as? Activity ?: return@PrimaryButton

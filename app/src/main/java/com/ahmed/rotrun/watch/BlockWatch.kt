@@ -115,6 +115,7 @@ class BlockWatchService : Service() {
             hideOverlay()
             return
         }
+        if (ShieldSession.openedInto(packageName) && repo.lockedOut()) ShieldSession.release()
         if (ShieldSession.blocks(packageName)) {
             hideOverlay()
             if (ShieldSession.openedInto(packageName) && !repo.isBlocked(packageName, repo.safetyPackages())) {
@@ -133,7 +134,7 @@ class BlockWatchService : Service() {
         }
         val label = UsageReader.label(this, packageName)
         if (Settings.canDrawOverlays(this)) {
-            if (shownFor != packageName || overlay == null) {
+            if (shownFor != packageName || overlay == null || ShieldOverlay.kindOf(overlay) != repo.shieldKind()) {
                 hideOverlay()
                 overlay = ShieldOverlay.show(
                     context = this,

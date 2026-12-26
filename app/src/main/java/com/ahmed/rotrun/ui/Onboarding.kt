@@ -285,7 +285,7 @@ private fun Chrome(step: OnboardingStep, showBack: Boolean, repo: RotRunReposito
         ) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(step.progress().coerceIn(0.04f, 1f)).background(Melt.Action))
         }
-        if (mascot) CartoonBrain(BrainStyle.Mug, Modifier.size(44.dp), animated = false) else Spacer(Modifier.size(36.dp))
+        if (mascot) AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(44.dp)) else Spacer(Modifier.size(36.dp))
     }
 }
 
@@ -341,7 +341,7 @@ private fun Story(
     ScreenFrame(footer = { PrimaryButton(button) { repo.advance() } }) {
         Chrome(step, true, repo, mascot = false)
         Spacer(Modifier.height(28.dp))
-        CartoonBrain(mascot, Modifier.size(brainSize.dp))
+        AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(brainSize.dp))
         if (ground) {
             Box(Modifier.offset(y = (-6).dp).size(width = 180.dp, height = 22.dp).clip(RoundedCornerShape(50)).background(Color(0xFFE5E5EA)))
         }
@@ -358,7 +358,7 @@ private fun Reveal(state: SavedState, repo: RotRunRepository) {
     ScreenFrame(footer = { PrimaryButton("Continue") { repo.advance() } }) {
         Chrome(OnboardingStep.SeeForYourself, true, repo, mascot = false)
         Spacer(Modifier.height(24.dp))
-        CartoonBrain(if (state.rotReveal < 0.45f) BrainStyle.Sad else BrainStyle.Meadow, Modifier.size(180.dp))
+        AnimatedRotMascot(energyLevel = if (state.rotReveal < 0.45f) RotEnergyLevel.Low else RotEnergyLevel.High, modifier = Modifier.size(180.dp))
         Text("See for yourself!", fontSize = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
         Slider(
             value = state.rotReveal,
@@ -389,7 +389,7 @@ private fun WeekHelp(repo: RotRunRepository) {
                 Text(line, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.padding(start = 8.dp))
             }
         }
-        CartoonBrain(BrainStyle.Meadow, Modifier.padding(top = 8.dp).size(120.dp))
+        AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.padding(top = 8.dp).size(120.dp))
     }
 }
 
@@ -405,7 +405,7 @@ private fun Personalizing(repo: RotRunRepository) {
     }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
-        CartoonBrain(BrainStyle.Meadow, Modifier.size(140.dp))
+        AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(140.dp))
         Text("Personalizing your experience!", fontWeight = FontWeight.Bold, fontSize = 24.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp))
         Box(Modifier.padding(horizontal = 40.dp).fillMaxWidth().height(6.dp).clip(CircleShape).background(Color(0xFFE5E5EA))) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(Melt.Action))
@@ -448,7 +448,7 @@ private fun Attention(state: SavedState, repo: RotRunRepository) {
         Spacer(Modifier.height(12.dp))
         Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(220.dp).clip(RoundedCornerShape(24.dp))) {
             Sunburst(Melt.Sky.copy(alpha = 0.35f), 0.2f)
-            CartoonBrain(BrainStyle.Watch, Modifier.align(Alignment.Center).size(150.dp))
+            InterventionRotMascot(expression = RotExpression.Annoyed, modifier = Modifier.align(Alignment.Center).size(150.dp))
         }
         Text("Your attention profile is", color = Melt.Action, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(top = 16.dp))
         Text("The Distracted Achiever", fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp))
@@ -499,7 +499,7 @@ private fun Hours(state: SavedState, repo: RotRunRepository, goal: Boolean) {
             fontSize = 16.sp,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
         )
-        CartoonBrain(if (goal) BrainStyle.Mug else BrainStyle.Watch, Modifier.padding(top = 8.dp).size(if (goal) 140.dp else 150.dp))
+        AnimatedRotMascot(energyLevel = if (goal) RotEnergyLevel.High else RotEnergyLevel.Medium, modifier = Modifier.padding(top = 8.dp).size(if (goal) 140.dp else 150.dp))
         Text("$value Hours", fontSize = if (goal) 32.sp else 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
         Slider(
             value = value.toFloat(),
@@ -536,7 +536,7 @@ private fun Hours(state: SavedState, repo: RotRunRepository, goal: Boolean) {
 private fun Committed(repo: RotRunRepository) {
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
-        CartoonBrain(BrainStyle.Meditating, Modifier.size(180.dp))
+        InterventionRotMascot(expression = RotExpression.Breathing, modifier = Modifier.size(180.dp))
         Text("Let's go!", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
         Text(
             "You're committed and ready to go! The first step is often the hardest.",
@@ -556,7 +556,7 @@ private fun Committed(repo: RotRunRepository) {
 @Composable
 private fun BeforeAfter(repo: RotRunRepository) {
     ScreenFrame(footer = { PrimaryButton("Continue") { repo.advance() } }) {
-        CartoonBrain(BrainStyle.Meadow, Modifier.padding(top = 16.dp).size(72.dp))
+        AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.padding(top = 16.dp).size(72.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.Top) {
             CompareColumn("Before RotRun", Marketing.beforeAverage, true, Modifier.weight(1f))
             Box(Modifier.padding(horizontal = 8.dp).width(1.dp).height(120.dp).background(Color(0xFFC6C6C8)))
@@ -602,7 +602,7 @@ private fun CompareColumn(title: String, time: String, tall: Boolean, modifier: 
 @Composable
 private fun Benefit(style: BrainStyle, title: String, body: String) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        CartoonBrain(style, Modifier.size(52.dp), animated = false)
+        AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(52.dp))
         Column(Modifier.padding(start = 12.dp)) {
             Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Text(body, color = Melt.Muted, fontSize = 14.sp)
@@ -618,14 +618,15 @@ private fun Hold(repo: RotRunRepository) {
         Text("Ready to take control?", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp))
         Text("Hold the button to help the brain ascend!", color = Color.White.copy(alpha = 0.85f), textAlign = TextAlign.Center, fontSize = 16.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 8.dp))
         Spacer(Modifier.weight(1f))
-        CartoonBrain(
-            BrainStyle.Meditating,
+        Box(
             Modifier.size(200.dp).offset(y = (-48f * progress).dp).graphicsLayer {
                 val scale = 1f + 0.1f * progress
                 scaleX = scale
                 scaleY = scale
             },
-        )
+        ) {
+            InterventionRotMascot(expression = RotExpression.Breathing, modifier = Modifier.fillMaxSize())
+        }
         Spacer(Modifier.weight(1f))
         Box(
             Modifier.padding(bottom = 36.dp).size(120.dp).pointerInput(Unit) {
@@ -673,7 +674,7 @@ private fun NotAddicted(repo: RotRunRepository) {
         Text("You're not addicted.", fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 16.dp))
         Text("Your brain is being exploited.", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = Melt.Muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
         Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
-            CartoonBrain(BrainStyle.Sad, Modifier.size(140.dp))
+            InterventionRotMascot(expression = RotExpression.Sick, modifier = Modifier.size(140.dp))
             Notice("Trending now", Melt.Orange, Modifier.offset(x = 70.dp, y = (-50).dp))
             Notice("Someone commented", Melt.Orange, Modifier.offset(x = (-78).dp, y = (-16).dp))
             Notice("Your friend posted", Color(0xFF8F5CC7), Modifier.offset(x = 86.dp, y = 18.dp))
@@ -706,7 +707,7 @@ private fun DidYouKnow(repo: RotRunRepository) {
     ScreenFrame(footer = { PrimaryButton("Continue") { repo.advance() } }) {
         Chrome(OnboardingStep.DidYouKnow, true, repo, mascot = false)
         Text("Did you know?", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
-        CartoonBrain(BrainStyle.Meadow, Modifier.size(120.dp))
+        AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(120.dp))
         facts.forEach { (icon, line) ->
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFFE9E9EB)).padding(14.dp),
@@ -724,7 +725,7 @@ private fun SocialProof(repo: RotRunRepository) {
     ScreenFrame(footer = { PrimaryButton("Continue") { repo.advance() } }) {
         Chrome(OnboardingStep.SocialProof, true, repo, mascot = false)
         Spacer(Modifier.height(12.dp))
-        CartoonBrain(BrainStyle.Meadow, Modifier.size(150.dp))
+        AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(150.dp))
         Text(Marketing.madeFor, fontSize = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 12.dp))
         Text(Marketing.rating, color = Melt.Orange, fontSize = 42.sp, fontWeight = FontWeight.Black)
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -785,14 +786,14 @@ private fun PhoneMock(step: OnboardingStep) {
         ) {
             if (step == OnboardingStep.CarouselFocus) {
                 Spacer(Modifier.height(48.dp))
-                CartoonBrain(BrainStyle.Meditating, Modifier.size(90.dp), animated = false)
+                InterventionRotMascot(expression = RotExpression.Breathing, modifier = Modifier.size(90.dp))
                 Text("0:00", color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Bold)
                 Box(Modifier.padding(top = 12.dp).size(44.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
                     Box(Modifier.size(18.dp).clip(CircleShape).background(Melt.House))
                 }
             } else {
                 Text("RotRun", fontWeight = FontWeight.Black, fontSize = 13.sp, modifier = Modifier.padding(top = 28.dp))
-                CartoonBrain(if (step == OnboardingStep.CarouselThemes) BrainStyle.Sad else BrainStyle.Meadow, Modifier.size(72.dp), animated = false)
+                AnimatedRotMascot(energyLevel = if (step == OnboardingStep.CarouselThemes) RotEnergyLevel.Low else RotEnergyLevel.High, modifier = Modifier.size(72.dp))
                 Text(if (step == OnboardingStep.CarouselThemes) "79%" else "90%", fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 Box(
                     Modifier.padding(horizontal = 24.dp, vertical = 8.dp).fillMaxWidth().height(8.dp).clip(CircleShape)
@@ -822,7 +823,7 @@ private fun Notifications(onContinue: () -> Unit) {
         Text("Enable Screen Time Notifications!", fontSize = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp))
         Text("RotRun needs to send you notifications to help you stay on track.", color = Melt.Muted, textAlign = TextAlign.Center, fontSize = 16.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp))
         NotifyCard(title = "Brain Health Insights", body = "Get updates about your brain health and screen usage.") {
-            CartoonBrain(BrainStyle.Spa, Modifier.size(44.dp), animated = false)
+            InterventionRotMascot(expression = RotExpression.Peaceful, modifier = Modifier.size(44.dp))
         }
         NotifyCard(title = "Daily Stats", body = "See how you're doing with your Screen Time goals.") {
             Icon(Icons.Filled.TrackChanges, null, tint = Melt.House, modifier = Modifier.size(22.dp))
@@ -856,7 +857,7 @@ private fun RulePreview(state: SavedState, repo: RotRunRepository) {
         Text("Check out your new rule!", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 24.dp))
         Text("This is what your rule will look like on the Rules tab.", color = Melt.Muted, textAlign = TextAlign.Center, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 6.dp))
         RuleCard(state.peakFocus.ifBlank { "Work Focus" }, peakWindow(state.peakFocus), "Today")
-        CartoonBrain(BrainStyle.Meadow, Modifier.size(140.dp))
+        AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(140.dp))
     }
 }
 
@@ -891,7 +892,7 @@ private fun ConnectEdu(repo: RotRunRepository) {
             Box(
                 Modifier.zIndex(1f).size(110.dp).offset(x = 12.dp).clip(RoundedCornerShape(28.dp)).background(Melt.Sky),
                 contentAlignment = Alignment.Center,
-            ) { CartoonBrain(BrainStyle.Meadow, Modifier.size(78.dp), animated = false) }
+            ) { AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(78.dp)) }
             Box(
                 Modifier.size(110.dp).offset(x = (-12).dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF7361D9)),
                 contentAlignment = Alignment.Center,
@@ -907,7 +908,7 @@ private fun PurchaseComplete(state: SavedState, repo: RotRunRepository) {
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.padding(horizontal = 20.dp, vertical = 12.dp).fillMaxWidth().height(6.dp).clip(CircleShape).background(Melt.Meadow))
         Spacer(Modifier.weight(1f))
-        CartoonBrain(BrainStyle.Meadow, Modifier.size(160.dp))
+        AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(160.dp))
         Text("Purchase complete!", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
         Text("RotRun Premium is on. You now have access to every feature.", color = Melt.Muted, textAlign = TextAlign.Center, fontSize = 16.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 8.dp))
         Spacer(Modifier.weight(1f))
@@ -929,7 +930,7 @@ private fun ThemeUnlocked(repo: RotRunRepository) {
                 Text("🍃", fontSize = 22.sp)
             }
         }
-        CartoonBrain(BrainStyle.Meadow, Modifier.size(140.dp))
+        AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(140.dp))
         Text("New Theme Unlocked!", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1F2430))
         Text(
             "You unlocked the Grassy theme! Check it out in your profile under customization!",
@@ -947,7 +948,7 @@ private fun ThemeUnlocked(repo: RotRunRepository) {
 @Composable
 private fun StreakReward(repo: RotRunRepository) {
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        CartoonBrain(BrainStyle.Mug, Modifier.padding(top = 36.dp).size(150.dp))
+        AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.padding(top = 36.dp).size(150.dp))
         Text("1", color = Color.White, fontSize = 64.sp, fontWeight = FontWeight.Black)
         Text("day streak", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text("Reward Unlocked!", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
@@ -972,7 +973,7 @@ private fun WidgetSteps(repo: RotRunRepository) {
             Modifier.padding(top = 20.dp).clip(RoundedCornerShape(22.dp)).background(Color.White).padding(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            CartoonBrain(BrainStyle.Meditating, Modifier.size(72.dp), animated = false)
+            InterventionRotMascot(expression = RotExpression.Breathing, modifier = Modifier.size(72.dp))
             Text("Start Focus", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp).clip(CircleShape).background(Melt.Action).padding(horizontal = 14.dp, vertical = 6.dp))
         }
         steps.forEachIndexed { index, (title, body) ->
@@ -996,7 +997,7 @@ private fun SelectApps(state: SavedState, installed: List<TrackedApp>, repo: Rot
     ScreenFrame(footer = { PrimaryButton("Continue") { repo.advance() } }) {
         Text("Select your RotRun Apps", fontSize = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 24.dp, start = 24.dp, end = 24.dp))
         Text("Select the apps that distract you the most, the ones you open on autopilot.", color = Melt.Muted, textAlign = TextAlign.Center, fontSize = 16.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 6.dp))
-        CartoonBrain(BrainStyle.Meadow, Modifier.size(130.dp))
+        AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(130.dp))
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFFE9E9EB)).padding(16.dp)) {
             Text("RotRun Apps", fontWeight = FontWeight.Bold)
             if (selected.isEmpty()) Text("No apps yet", color = Melt.Muted, fontSize = 13.sp)
@@ -1083,7 +1084,7 @@ private fun ScreenDialog(repo: RotRunRepository, onAllow: () -> Unit) {
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
         )
-        CartoonBrain(BrainStyle.Meadow, Modifier.size(120.dp))
+        AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(120.dp))
     }
 }
 
@@ -1094,7 +1095,7 @@ private fun EnableRule(repo: RotRunRepository) {
     ScreenFrame(footer = { PrimaryButton("Activate Rule") { ask = true } }) {
         Text("Enable Your First Rule", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 24.dp))
         Text("Block your RotRun apps every day!", color = Melt.Muted, fontSize = 16.sp)
-        CartoonBrain(BrainStyle.Mug, Modifier.size(140.dp))
+        AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(140.dp))
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp).clip(RoundedCornerShape(26.dp)).background(Color.White).padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,

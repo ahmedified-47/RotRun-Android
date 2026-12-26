@@ -90,7 +90,7 @@ fun FocusChooser(onClose: () -> Unit, repo: RotRunRepository) {
                 onClose()
             }
         }
-        CartoonBrain(BrainStyle.Meadow, Modifier.align(Alignment.TopCenter).offset(y = (-64).dp).size(150.dp), animated = false)
+        AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.align(Alignment.TopCenter).offset(y = (-64).dp).size(150.dp))
     }
 }
 
@@ -138,7 +138,7 @@ fun FocusOverlay(session: FocusSession, repo: RotRunRepository) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.weight(1f))
-        CartoonBrain(BrainStyle.Meditating, Modifier.size(140.dp))
+        InterventionRotMascot(expression = RotExpression.Breathing, modifier = Modifier.size(140.dp))
         Text("Focus Mode", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Text(if (session.targetMinutes == null || session.legendary) "As long as you can" else "Time remaining", color = Color.White.copy(alpha = 0.7f), fontSize = 15.sp, fontWeight = FontWeight.Medium)
         Text(Scoring.formatClock(if (session.targetMinutes == null || session.legendary) elapsed else (remaining ?: elapsed)), color = Color.White, fontSize = 56.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(vertical = 8.dp))

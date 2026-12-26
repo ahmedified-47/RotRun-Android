@@ -44,6 +44,7 @@ class BlockAccessibilityService : AccessibilityService() {
 
     private fun consider(packageName: String) {
         if (!RotRunGraph.ready()) return
+        if (ShieldSession.openedInto(packageName) && RotRunGraph.repo.lockedOut()) ShieldSession.release()
         if (ShieldSession.blocks(packageName)) {
             hide()
             if (ShieldSession.openedInto(packageName) && !repoReadyBlocked(packageName)) ShieldSession.release()
@@ -54,7 +55,7 @@ class BlockAccessibilityService : AccessibilityService() {
             hide()
             return
         }
-        if (shownFor == packageName && overlay != null) {
+        if (shownFor == packageName && overlay != null && ShieldOverlay.kindOf(overlay) == repo.shieldKind()) {
             covering = true
             return
         }

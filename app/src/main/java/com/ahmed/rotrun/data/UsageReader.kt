@@ -232,45 +232,19 @@ object UsageReader {
     ) {
         val events = manager.queryEvents(start, end)
         val event = UsageEvents.Event()
-        val open = HashMap<String, Long>()
+        val marks = mutableListOf<HourlyMark>()
         val resume = if (Build.VERSION.SDK_INT >= 29) UsageEvents.Event.ACTIVITY_RESUMED else UsageEvents.Event.MOVE_TO_FOREGROUND
         val pause = if (Build.VERSION.SDK_INT >= 29) UsageEvents.Event.ACTIVITY_PAUSED else UsageEvents.Event.MOVE_TO_BACKGROUND
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
-            if (event.packageName == own) continue
-            when (event.eventType) {
-                resume -> open[event.packageName] = event.timeStamp
-                pause -> {
-                    val began = open.remove(event.packageName) ?: continue
-                    addSpan(began, event.timeStamp, zone, today, hourlyToday, hourlyAll, days)
-                }
+            val resumed = when (event.eventType) {
+                resume -> true
+                pause -> false
+                else -> continue
             }
+            marks += HourlyMark(event.packageName.orEmpty(), event.timeStamp, resumed)
         }
-    }
-
-    private fun addSpan(
-        start: Long,
-        end: Long,
-        zone: ZoneId,
-        today: LocalDate,
-        hourlyToday: FloatArray,
-        hourlyAll: FloatArray,
-        days: MutableSet<LocalDate>,
-    ) {
-        var cursor = start
-        while (cursor < end) {
-            val dateTime = Instant.ofEpochMilli(cursor).atZone(zone)
-            val nextHour = dateTime.plusHours(1).withMinute(0).withSecond(0).withNano(0).toInstant().toEpochMilli()
-            val sliceEnd = minOf(end, nextHour)
-            val seconds = ((sliceEnd - cursor) / 1000f).coerceAtLeast(0f)
-            val hour = dateTime.hour
-            if (hour in 0..23) {
-                hourlyAll[hour] += seconds
-                days += dateTime.toLocalDate()
-                if (dateTime.toLocalDate() == today) hourlyToday[hour] += seconds
-            }
-            cursor = sliceEnd
-        }
+        addHourlyMarks(marks, end, zone, today, own, hourlyToday, hourlyAll, days)
     }
 
     private fun countPickups(manager: UsageStatsManager, start: Long, end: Long, own: String): Int {
@@ -325,6 +299,63 @@ internal fun countedSampleMillis(foreground: Long, visible: Long, windowMillis: 
         fg > 0L && fg <= windowMillis -> fg
         vis > 0L && vis <= windowMillis -> vis
         else -> 0L
+    }
+}
+
+internal data class HourlyMark(val packageName: String, val timeMillis: Long, val resumed: Boolean)
+
+/**
+ * Hourly foreground seconds from resume and pause marks.
+ * A session still open when the query ends is counted through [end], the same
+ * way [foregroundSeconds] counts an open session through the window end.
+ */
+internal fun addHourlyMarks(
+    marks: List<HourlyMark>,
+    end: Long,
+    zone: ZoneId,
+    today: LocalDate,
+    own: String,
+    hourlyToday: FloatArray,
+    hourlyAll: FloatArray,
+    days: MutableSet<LocalDate>,
+) {
+    val open = HashMap<String, Long>()
+    for (mark in marks) {
+        if (mark.packageName.isBlank() || mark.packageName == own) continue
+        if (mark.resumed) {
+            open[mark.packageName] = mark.timeMillis
+        } else {
+            val began = open.remove(mark.packageName) ?: continue
+            addHourlySpan(began, mark.timeMillis, zone, today, hourlyToday, hourlyAll, days)
+        }
+    }
+    for ((_, began) in open) {
+        addHourlySpan(began, end, zone, today, hourlyToday, hourlyAll, days)
+    }
+}
+
+private fun addHourlySpan(
+    start: Long,
+    end: Long,
+    zone: ZoneId,
+    today: LocalDate,
+    hourlyToday: FloatArray,
+    hourlyAll: FloatArray,
+    days: MutableSet<LocalDate>,
+) {
+    var cursor = start
+    while (cursor < end) {
+        val dateTime = Instant.ofEpochMilli(cursor).atZone(zone)
+        val nextHour = dateTime.plusHours(1).withMinute(0).withSecond(0).withNano(0).toInstant().toEpochMilli()
+        val sliceEnd = minOf(end, nextHour)
+        val seconds = ((sliceEnd - cursor) / 1000f).coerceAtLeast(0f)
+        val hour = dateTime.hour
+        if (hour in 0..23) {
+            hourlyAll[hour] += seconds
+            days += dateTime.toLocalDate()
+            if (dateTime.toLocalDate() == today) hourlyToday[hour] += seconds
+        }
+        cursor = sliceEnd
     }
 }
 

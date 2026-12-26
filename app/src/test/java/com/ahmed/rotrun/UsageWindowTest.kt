@@ -2,12 +2,15 @@ package com.ahmed.rotrun
 
 import com.ahmed.rotrun.data.countedSampleMillis
 import com.ahmed.rotrun.data.ForegroundMark
+import com.ahmed.rotrun.data.HourlyMark
 import com.ahmed.rotrun.data.UsageSlice
+import com.ahmed.rotrun.data.addHourlyMarks
 import com.ahmed.rotrun.data.dedupedUsageSlices
 import com.ahmed.rotrun.data.foregroundSeconds
 import com.ahmed.rotrun.data.usageBucketDay
 import com.ahmed.rotrun.data.visibleSecondsOnDay
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
@@ -114,6 +117,51 @@ class UsageWindowTest {
         assertEquals(5L, totals["com.example.launcher"])
         assertEquals(3L, totals["com.example.chrome"])
         assertEquals(null, totals["com.ahmed.rotrun"])
+    }
+
+    @Test
+    fun openForegroundSessionCountsThroughTheQueryEnd() {
+        val start = today.atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+        val end = today.atTime(10, 30).atZone(zone).toInstant().toEpochMilli()
+        val hourlyToday = FloatArray(24)
+        val hourlyAll = FloatArray(24)
+        val days = mutableSetOf<LocalDate>()
+        addHourlyMarks(
+            listOf(HourlyMark("com.example.chrome", start, resumed = true)),
+            end,
+            zone,
+            today,
+            "com.ahmed.rotrun",
+            hourlyToday,
+            hourlyAll,
+            days,
+        )
+        assertEquals(30f * 60f, hourlyToday[10], 0.01f)
+        assertEquals(30f * 60f, hourlyAll[10], 0.01f)
+        assertEquals(0f, hourlyToday[9], 0.01f)
+        assertTrue(today in days)
+    }
+
+    @Test
+    fun closedForegroundSessionDoesNotRunPastItsPause() {
+        val start = today.atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+        val pause = today.atTime(10, 10).atZone(zone).toInstant().toEpochMilli()
+        val end = today.atTime(10, 30).atZone(zone).toInstant().toEpochMilli()
+        val hourlyToday = FloatArray(24)
+        addHourlyMarks(
+            listOf(
+                HourlyMark("com.example.chrome", start, resumed = true),
+                HourlyMark("com.example.chrome", pause, resumed = false),
+            ),
+            end,
+            zone,
+            today,
+            "com.ahmed.rotrun",
+            hourlyToday,
+            FloatArray(24),
+            mutableSetOf(),
+        )
+        assertEquals(10f * 60f, hourlyToday[10], 0.01f)
     }
 
     @Test
