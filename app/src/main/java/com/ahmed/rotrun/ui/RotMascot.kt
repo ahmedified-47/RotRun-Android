@@ -207,13 +207,13 @@ private fun DrawScope.drawHomeAccessory(accessory: RotAccessory) {
 
 /** A posed Rot. [breath] (0 exhale … 1 inhale) lets the Breathing pose follow an outside timer. */
 @Composable
-fun RotMascot(pose: RotPose, modifier: Modifier = Modifier, breath: (() -> Float)? = null) {
+fun RotMascot(pose: RotPose, modifier: Modifier = Modifier, breath: (() -> Float)? = null, animated: Boolean = true) {
     val clock = rememberRotClock()
     var changedAt by remember { mutableLongStateOf(0L) }
     LaunchedEffect(pose) { changedAt = clock.value }
-    val ms = clock.value
+    val ms = if (animated) clock.value else 0L
     val age = (ms - changedAt).coerceAtLeast(0L)
-    val motion = poseMotion(pose, ms, age, breath?.invoke())
+    val motion = if (animated) poseMotion(pose, ms, age, breath?.invoke()) else PoseMotion(0f, 0f, 0f, 1f, 1f)
     Image(
         painter = painterResource(pose.sprite()),
         contentDescription = "Rot",

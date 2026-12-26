@@ -406,10 +406,11 @@ private fun StylesPage(state: SavedState, repo: RotRunRepository, onBack: () -> 
         Text("Turn on the styles you want. Let your brain pick one at random.", color = chrome.muted, modifier = Modifier.padding(horizontal = 20.dp))
         StyleToggle("Standard Dialogue", "Chat with your brain", state.standardDialogue) { value -> repo.update { it.copy(standardDialogue = value) } }
         StyleToggle("Breathing Exercise", "4-2-4 then a question", state.breathingExercise) { value -> repo.update { it.copy(breathingExercise = value) } }
-        StyleToggle("Mirror Mode", "A video call from your brain, uses the front camera", state.mirrorMode) { value -> repo.update { it.copy(mirrorMode = value) } }
-        StyleToggle("Brain Call", "A simpler video call from your brain, then the garden", state.brainCall) { value -> repo.update { it.copy(brainCall = value) } }
+        StyleToggle("Mirror Mode", "A video call from your brain, uses the front camera", com.ahmed.rotrun.logic.StylePrefs.mirrorEnabled(state.mirrorMode, state.brainCall)) { value ->
+            repo.update { it.copy(mirrorMode = value, brainCall = value) }
+        }
         StyleToggle("Quick Check", "Need this? Then how long?", state.quickCheck) { value -> repo.update { it.copy(quickCheck = value) } }
-        StyleToggle("Friend cameo", "A roast from a friend, when they sent you one today", state.friendCameo) { value -> repo.update { it.copy(friendCameo = value) } }
+        StyleToggle("Friend cameo", "A roast from a friend, or Rot if nobody is on the board", state.friendCameo) { value -> repo.update { it.copy(friendCameo = value) } }
     }
 }
 

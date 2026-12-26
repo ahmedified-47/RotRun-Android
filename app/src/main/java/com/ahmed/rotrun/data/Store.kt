@@ -117,6 +117,23 @@ class RotRunRepository(context: Context) {
         considerBatteryPrompt(_state.value)
         LauncherIcons.apply(app, _state.value.appIcon)
         scope.launch(Dispatchers.IO) { backend.syncAccount(_state.value, allowPull = true) }
+        refreshFriendCameo()
+    }
+
+    fun refreshFriendCameo() {
+        if (!_state.value.friendCameo) return
+        scope.launch(Dispatchers.IO) {
+            val graph = backend.loadFriendGraph() ?: return@launch
+            val snapshot = _usage.value
+            val xp = Scoring.dailyXp(
+                (snapshot.todaySeconds / 60).toInt(),
+                _state.value.goalHours * 60,
+                _state.value.askBrainCount,
+                _state.value.ransomDebit,
+                _state.value.recoveryXp,
+            )
+            backend.rememberFriendCameo(graph, xp)
+        }
     }
 
     fun onForeground() {
@@ -126,6 +143,7 @@ class RotRunRepository(context: Context) {
         loadInstalled()
         billing.start()
         com.ahmed.rotrun.watch.RotRoutineAlarms.rescheduleAll(app)
+        refreshFriendCameo()
         com.ahmed.rotrun.watch.RotNudges.consider(app, this)
     }
 
@@ -412,11 +430,10 @@ class RotRunRepository(context: Context) {
         val current = _state.value
         val styles = buildList {
             if (current.standardDialogue) add("standard")
-            if (current.mirrorMode) add("mirror")
-            if (current.brainCall) add("call")
+            if (com.ahmed.rotrun.logic.StylePrefs.mirrorEnabled(current.mirrorMode, current.brainCall)) add("mirror")
             if (current.quickCheck) add("quick")
             if (current.breathingExercise) add("breathing")
-            if (current.friendCameo && current.cameoToday()) add("cameo")
+            if (com.ahmed.rotrun.logic.StylePrefs.cameoEligible(current.friendCameo)) add("cameo")
         }
         return styles.randomOrNull()
     }
@@ -765,8 +782,14 @@ class RotRunRepository(context: Context) {
             appIcon = json.optString("appIcon", "Default"),
             standardDialogue = json.optBoolean("standardDialogue", true),
             breathingExercise = json.optBoolean("breathingExercise", true),
-            mirrorMode = json.optBoolean("mirrorMode", true),
-            brainCall = json.optBoolean("brainCall", true),
+            mirrorMode = com.ahmed.rotrun.logic.StylePrefs.mirrorEnabled(
+                json.optBoolean("mirrorMode", true),
+                json.optBoolean("brainCall", json.optBoolean("mirrorMode", true)),
+            ),
+            brainCall = com.ahmed.rotrun.logic.StylePrefs.mirrorEnabled(
+                json.optBoolean("mirrorMode", true),
+                json.optBoolean("brainCall", json.optBoolean("mirrorMode", true)),
+            ),
             quickCheck = json.optBoolean("quickCheck", true),
             friendCameo = json.optBoolean("friendCameo", true),
             streak = json.optInt("streak", 1),

@@ -34,6 +34,9 @@ object FriendCameoDisk {
     fun surface(context: Context, enabled: Boolean, nowMillis: Long = System.currentTimeMillis()): FriendCameoSurface =
         FriendCameoCache.resolve(load(context), enabled, nowMillis)
 
+    fun launchSurface(context: Context, enabled: Boolean): FriendCameoSurface =
+        FriendCameoCache.resolveForLaunch(load(context), enabled)
+
     fun save(context: Context, payload: FriendCameoPayload) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString(KEY, encode(payload)) }
     }

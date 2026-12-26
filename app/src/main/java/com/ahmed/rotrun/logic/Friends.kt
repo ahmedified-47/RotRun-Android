@@ -335,4 +335,16 @@ object FriendCameoCache {
             ?: return FriendCameoSurface.Fallback(FriendCameoPick.fallback)
         return FriendCameoSurface.Friend(choice)
     }
+
+    /**
+     * Intervention cameo. A cached friend still shows after the 15 minute shield TTL,
+     * so a slow network does not drop the cameo. No friends, or no cache, uses the fallback.
+     */
+    fun resolveForLaunch(payload: FriendCameoPayload?, enabled: Boolean): FriendCameoSurface {
+        if (!enabled) return FriendCameoSurface.Hidden
+        if (payload == null) return FriendCameoSurface.Fallback(FriendCameoPick.fallback)
+        val choice = FriendCameoPick.select(payload.friends, payload.yourUserId, payload.yourXp)
+            ?: return FriendCameoSurface.Fallback(FriendCameoPick.fallback)
+        return FriendCameoSurface.Friend(choice)
+    }
 }

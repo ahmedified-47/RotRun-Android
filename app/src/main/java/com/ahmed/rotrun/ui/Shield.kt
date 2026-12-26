@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.ahmed.rotrun.logic.InterventionCopy
 import com.ahmed.rotrun.logic.ShieldKind
 import com.ahmed.rotrun.logic.ShieldMascotRotation
+import com.ahmed.rotrun.logic.ShieldPresentation
 
 /** Everything a shield needs to draw. Built by the overlay and the in-app fallback alike. */
 data class ShieldContent(
@@ -42,7 +43,7 @@ fun shieldContent(kind: ShieldKind, packageName: String, label: String, recovery
     val name = InterventionCopy.displayName(label)
     return when (kind) {
         ShieldKind.Blocked -> {
-            val beat = ShieldMascotRotation.next(packageName)
+            val beat = ShieldPresentation.beatFor(packageName, kind) ?: ShieldMascotRotation.beats.first()
             ShieldContent(
                 beat.pose,
                 Color(0xFF282325),
@@ -82,7 +83,7 @@ fun ShieldScreen(content: ShieldContent, onAction: () -> Unit, onSecondary: () -
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.weight(1f))
-        RotMascot(content.pose, Modifier.size(148.dp))
+        RotMascot(content.pose, Modifier.size(148.dp), animated = false)
         Text(
             content.title,
             color = Color.White,

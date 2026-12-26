@@ -107,7 +107,7 @@ class BlockWatchService : Service() {
             FocusWidgetProvider.updateAll(this)
         }
         startInForeground(watching)
-        if (BlockAccessibilityService.connected && BlockAccessibilityService.covering) {
+        if (BlockAccessibilityService.connected) {
             hideOverlay()
             return
         }

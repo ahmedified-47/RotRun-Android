@@ -26,8 +26,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -81,7 +79,7 @@ fun InterventionFlow(
     packageName: String = "",
 ) {
     val state by repo.state.collectAsState()
-    var mode by remember { mutableStateOf(startMode) }
+    var mode by remember { mutableStateOf(if (startMode == "style") repo.pickStyle() ?: "standard" else startMode) }
     val name = InterventionCopy.displayName(appName)
     val friend = state.cameoName.takeIf { state.cameoToday() }
     val kind = repo.shieldKind()
@@ -107,10 +105,9 @@ fun InterventionFlow(
     val garden = gardenFor(state.theme)
     when (mode) {
         "breathing" -> BreathingFlow(garden, onDismiss, onUnlock)
-        "mirror" -> MirrorFlow(garden, onDismiss, onUnlock)
-        "call" -> BrainCallFlow(garden, onDismiss, onUnlock)
-        "cameo" -> if (friend != null) CameoFlow(garden, friend, state.cameoKind, name, onDismiss, onUnlock) else CheckFlow(garden, onDismiss, onUnlock)
-        "standard" -> StandardDialogueFlow(name, onDismiss, onUnlock)
+        "mirror", "call" -> MirrorFlow(garden, onDismiss, onUnlock)
+        "cameo" -> CameoFlow(garden, friend, state.cameoKind, name, repo, onDismiss, onUnlock)
+        "standard" -> CheckFlow(garden, onDismiss, onUnlock)
         "quick" -> CheckFlow(garden, onDismiss, onUnlock)
         else -> CheckFlow(garden, onDismiss, onUnlock)
     }
@@ -323,99 +320,60 @@ private fun BreathingFlow(garden: GardenPalette, onDismiss: () -> Unit, onUnlock
 }
 
 @Composable
-private fun CameoFlow(garden: GardenPalette, friend: String, kind: String, appName: String, onDismiss: () -> Unit, onUnlock: (Int) -> Unit) {
+private fun CameoFlow(
+    garden: GardenPalette,
+    friend: String?,
+    kind: String,
+    appName: String,
+    repo: RotRunRepository,
+    onDismiss: () -> Unit,
+    onUnlock: (Int) -> Unit,
+) {
     var past by remember { mutableStateOf(false) }
     if (past) {
         CheckFlow(garden, onDismiss, onUnlock, start = Step.Limit)
         return
     }
-    val line = "${InterventionCopy.roast(kind.ifBlank { "note" }, friend)} Opening $appName anyway?"
-    Column(
-        Modifier.fillMaxSize().background(garden.skyTop).statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(friend, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.padding(top = 18.dp))
-        Text("left a note", color = Color.White.copy(alpha = 0.86f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(18.dp))
-        Text(
-            line,
-            color = Color(0xFF1C1C1E),
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).padding(18.dp),
-        )
-        Spacer(Modifier.height(28.dp))
-        RotMascot(RotPose.Cheer, Modifier.size(168.dp))
+    val context = LocalContext.current
+    val surface = remember {
+        com.ahmed.rotrun.data.FriendCameoDisk.launchSurface(context, repo.state.value.friendCameo)
+    }
+    val header = when (surface) {
+        is com.ahmed.rotrun.logic.FriendCameoSurface.Friend -> surface.choice.name
+        else -> friend ?: "Rot"
+    }
+    val line = when (surface) {
+        is com.ahmed.rotrun.logic.FriendCameoSurface.Friend ->
+            "${surface.choice.line}. Opening $appName anyway?"
+        is com.ahmed.rotrun.logic.FriendCameoSurface.Fallback ->
+            "${surface.text} Opening $appName anyway?"
+        com.ahmed.rotrun.logic.FriendCameoSurface.Hidden ->
+            if (friend != null) "${InterventionCopy.roast(kind.ifBlank { "note" }, friend)} Opening $appName anyway?"
+            else "Opening $appName anyway?"
+    }
+    Column(Modifier.fillMaxSize().background(garden.skyTop).statusBarsPadding().navigationBarsPadding()) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(header, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+            Text("left a note", color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                line,
+                color = Color(0xFF1C1C1E),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).padding(18.dp),
+            )
+        }
+        Spacer(Modifier.height(36.dp))
+        RotMascot(RotPose.Cheer, Modifier.size(156.dp).align(Alignment.CenterHorizontally), animated = false)
         Spacer(Modifier.weight(1f))
-        PillButton("Walk away", Color(0xFF2F86F6), Color(0xFF1B63CC), Color.White, onDismiss)
-        TextAction("Open it anyway") { past = true }
-        Spacer(Modifier.height(18.dp))
-    }
-}
-
-@Composable
-private fun StandardDialogueFlow(appName: String, onDismiss: () -> Unit, onUnlock: (Int) -> Unit) {
-    val chrome = rot()
-    var lines by remember { mutableStateOf(listOf<Pair<Boolean, String>>()) }
-    var beat by remember { mutableStateOf("intro") }
-    var minutes by remember { mutableIntStateOf(10) }
-    LaunchedEffect(Unit) {
-        delay(280)
-        lines = lines + (true to "yo it's me. brain")
-        delay(420)
-        lines = lines + (true to "you really gotta open this?")
-        beat = "yesno"
-    }
-    Column(Modifier.fillMaxSize().background(chrome.page).statusBarsPadding().navigationBarsPadding()) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Your Brain", color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-            Text(appName, color = chrome.muted, fontSize = 13.sp)
-        }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            lines.forEach { (brain, text) ->
-                Text(
-                    text,
-                    color = if (brain) chrome.ink else Color.White,
-                    modifier = Modifier.padding(vertical = 4.dp).clip(RoundedCornerShape(18.dp))
-                        .background(if (brain) chrome.card else Color(0xFF007AFF))
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                )
-            }
-        }
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            when (beat) {
-                "yesno" -> {
-                    Text("yes i really do", color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clip(CircleShape).background(Color(0xFF007AFF)).clickable {
-                        beat = "intro"
-                        lines = lines + (false to "yes i really do")
-                    }.padding(vertical = 12.dp))
-                    Text("nah, you're right", color = chrome.ink, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clickable {
-                        lines = lines + (false to "nah, you're right") + (true to "bet. go live.")
-                        onDismiss()
-                    }.padding(vertical = 8.dp))
-                }
-                "duration" -> listOf(10, 20, 30).forEach { value ->
-                    Text("$value mins", color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clip(CircleShape).background(Color(0xFF007AFF)).clickable {
-                        minutes = value
-                        lines = lines + (false to "$value mins") + (true to "ok lol go for it")
-                        beat = "confirm"
-                    }.padding(vertical = 12.dp))
-                }
-                "confirm" -> {
-                    Text("Open the app and rot", color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clip(CircleShape).background(Color(0xFF007AFF)).clickable { onUnlock(minutes) }.padding(vertical = 12.dp))
-                    Text("Actually I don't need this", color = chrome.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clickable(onClick = onDismiss).padding(vertical = 8.dp))
-                }
-            }
-        }
-    }
-    LaunchedEffect(lines.size) {
-        if (beat == "intro" && lines.any { it.second == "yes i really do" } && lines.none { it.second == "so how long?" }) {
-            delay(360)
-            lines = lines + (true to "alright more rot it is")
-            delay(360)
-            lines = lines + (true to "so how long?")
-            beat = "duration"
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            PillButton("Walk away", Color(0xFF2F86F6), Color(0xFF1B63CC), Color.White, onDismiss)
+            TextAction("Open it anyway") { past = true }
         }
     }
 }

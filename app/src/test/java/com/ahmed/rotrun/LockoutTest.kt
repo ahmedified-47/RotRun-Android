@@ -9,7 +9,14 @@ import com.ahmed.rotrun.logic.RotRoutineRepeat
 import com.ahmed.rotrun.logic.RotRoutineSchedule
 import com.ahmed.rotrun.logic.Scoring
 import com.ahmed.rotrun.logic.ShieldKind
+import com.ahmed.rotrun.logic.ShieldMascotRotation
+import com.ahmed.rotrun.logic.ShieldPresentation
+import com.ahmed.rotrun.logic.StylePrefs
 import com.ahmed.rotrun.logic.shieldDecision
+import com.ahmed.rotrun.logic.FriendCameoCache
+import com.ahmed.rotrun.logic.FriendCameoPayload
+import com.ahmed.rotrun.logic.FriendCameoPick
+import com.ahmed.rotrun.logic.FriendCameoSurface
 import com.ahmed.rotrun.ui.shieldContent
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -81,6 +88,8 @@ class LockoutTest {
 
     @Test
     fun focusAndLockoutShieldsAreCloseOnly() {
+        ShieldPresentation.clear()
+        ShieldMascotRotation.reset()
         assertEquals(ShieldKind.Lockout, shieldDecision(lockedOut = true, focusActive = true))
         assertEquals(ShieldKind.Focus, shieldDecision(lockedOut = false, focusActive = true))
         assertEquals(ShieldKind.Blocked, shieldDecision(lockedOut = false, focusActive = false))
@@ -122,6 +131,60 @@ class LockoutTest {
         val next = RotRoutineSchedule.nextTrigger(routine, LocalDateTime.of(2026, 12, 26, 19, 0))
         assertTrue(next != null && next > 0L)
         assertEquals(null, RotRoutineChat.parse("hello rot"))
+    }
+
+    @Test
+    fun mirrorAndBrainCallCollapseToOneSavedChoice() {
+        assertTrue(StylePrefs.mirrorEnabled(mirrorMode = false, brainCall = true))
+        assertTrue(StylePrefs.mirrorEnabled(mirrorMode = true, brainCall = false))
+        assertFalse(StylePrefs.mirrorEnabled(mirrorMode = false, brainCall = false))
+        assertTrue(StylePrefs.cameoEligible(friendCameo = true))
+        assertFalse(StylePrefs.cameoEligible(friendCameo = false))
+    }
+
+    @Test
+    fun shieldPresentationKeepsOneBeatUntilTheAppChanges() {
+        ShieldMascotRotation.reset()
+        ShieldPresentation.clear()
+        val first = ShieldPresentation.beatFor("com.instagram.android", ShieldKind.Blocked, now = 1_000L)
+        val again = ShieldPresentation.beatFor("com.instagram.android", ShieldKind.Blocked, now = 1_200L)
+        assertEquals(first, again)
+        assertTrue(ShieldPresentation.holds("com.instagram.android", ShieldKind.Blocked))
+        val next = ShieldPresentation.beatFor("com.twitter.android", ShieldKind.Blocked, now = 20_000L)
+        assertTrue(next != first)
+        ShieldPresentation.clear()
+        assertFalse(ShieldPresentation.holds("com.twitter.android", ShieldKind.Blocked))
+    }
+
+    @Test
+    fun cameoLaunchUsesAFriendOrTheOfflineFallback() {
+        val now = 1_700_000_000_000L
+        val empty = FriendCameoCache.resolve(null, enabled = true, nowMillis = now)
+        assertTrue(empty is FriendCameoSurface.Fallback)
+        val stale = FriendCameoCache.resolve(
+            FriendCameoPayload(now - FriendCameoCache.ttlMillis - 1, "me", 10, emptyList()),
+            enabled = true,
+            nowMillis = now,
+        )
+        assertTrue(stale is FriendCameoSurface.Fallback)
+        val cached = FriendCameoCache.resolveForLaunch(
+            FriendCameoPayload(now - FriendCameoCache.ttlMillis - 1, "me", 10, listOf(FriendCameoPick.Candidate("friend", "Sam K.", 40))),
+            enabled = true,
+        )
+        assertTrue(cached is FriendCameoSurface.Friend)
+        val friend = FriendCameoCache.resolve(
+            FriendCameoPayload(
+                now,
+                "me",
+                10,
+                listOf(FriendCameoPick.Candidate("friend", "Sam K.", 40)),
+            ),
+            enabled = true,
+            nowMillis = now,
+        )
+        assertTrue(friend is FriendCameoSurface.Friend)
+        assertEquals("Sam K.", (friend as FriendCameoSurface.Friend).choice.name)
+        assertEquals(FriendCameoSurface.Hidden, FriendCameoCache.resolve(null, enabled = false, nowMillis = now))
     }
 
     @Test

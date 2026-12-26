@@ -23,6 +23,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.ahmed.rotrun.R
 import com.ahmed.rotrun.data.RotRunGraph
 import com.ahmed.rotrun.logic.ShieldKind
+import com.ahmed.rotrun.logic.ShieldPresentation
 import com.ahmed.rotrun.ui.RotRunTheme
 import com.ahmed.rotrun.ui.ShieldScreen
 import com.ahmed.rotrun.ui.shieldContent
@@ -76,6 +77,7 @@ object ShieldOverlay {
         val left = state.focus?.targetMinutes?.let { target ->
             ((target * 60_000L - (System.currentTimeMillis() - state.focus.startedAt)) / 60_000L).toInt().coerceAtLeast(0) + 1
         }
+        ShieldPresentation.beatFor(packageName, kind)
         val content = shieldContent(kind, packageName, label, state.focusRecovery, left)
         val owner = OverlayOwner()
         val goHome = {
@@ -85,6 +87,7 @@ object ShieldOverlay {
             Unit
         }
         val root = ComposeView(context).apply {
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             setViewTreeLifecycleOwner(owner)
             setViewTreeSavedStateRegistryOwner(owner)
             setViewTreeViewModelStoreOwner(owner)

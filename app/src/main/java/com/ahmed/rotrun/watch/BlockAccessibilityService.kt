@@ -10,6 +10,7 @@ import android.view.accessibility.AccessibilityEvent
 import com.ahmed.rotrun.InterventionActivity
 import com.ahmed.rotrun.data.RotRunGraph
 import com.ahmed.rotrun.data.UsageReader
+import com.ahmed.rotrun.logic.ShieldPresentation
 
 /** Foreground block. Window-state changes draw the Rot shield over the blocked app. */
 class BlockAccessibilityService : AccessibilityService() {
@@ -44,15 +45,20 @@ class BlockAccessibilityService : AccessibilityService() {
 
     private fun consider(packageName: String) {
         if (!RotRunGraph.ready()) return
-        if (ShieldSession.openedInto(packageName) && (RotRunGraph.repo.lockedOut() || RotRunGraph.repo.state.value.focus != null)) ShieldSession.release()
+        val repo = RotRunGraph.repo
+        if (ShieldSession.openedInto(packageName) && (repo.lockedOut() || repo.state.value.focus != null)) ShieldSession.release()
         if (ShieldSession.blocks(packageName)) {
             hide()
             if (ShieldSession.openedInto(packageName) && !repoReadyBlocked(packageName)) ShieldSession.release()
             return
         }
-        val repo = RotRunGraph.repo
         if (!repo.isBlocked(packageName, repo.safetyPackages())) {
+            val foreground = UsageReader.foreground(this)
+            // Keyboard, System UI, and other transient windows must not dismiss a shield
+            // that is still covering the blocked app.
+            if (shownFor != null && overlay != null && (foreground.isNullOrBlank() || foreground == shownFor)) return
             hide()
+            ShieldPresentation.clear()
             return
         }
         if (shownFor == packageName && overlay != null && ShieldOverlay.kindOf(overlay) == repo.shieldKind()) {
