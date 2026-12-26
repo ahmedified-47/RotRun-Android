@@ -17,6 +17,7 @@ import com.ahmed.rotrun.logic.FriendRequestPlan
 import com.ahmed.rotrun.logic.FriendRequests
 import com.ahmed.rotrun.logic.FriendXPRow
 import com.ahmed.rotrun.logic.FriendshipRecord
+import com.ahmed.rotrun.logic.BrainHealthLevel
 import com.ahmed.rotrun.logic.PaywallGate
 import com.ahmed.rotrun.logic.Scoring
 import com.ahmed.rotrun.logic.ScreenTimeSync
@@ -232,11 +233,17 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
 
     fun syncXp(xp: Int, name: String) {
         val id = userId ?: return
-        val body = JSONObject()
-            .put("user_id", id)
-            .put("day", Scoring.dayKey())
-            .put("xp", xp)
-            .put("display_name", name.ifBlank { "You" })
+        val usage = repo.usage.value
+        val minutes = if (usage.authorized) (usage.todaySeconds / 60L).toInt() else null
+        val level = BrainHealthLevel.fromLabel(repo.state.value.brainHealth)
+        val body = Scoring.dailyXpUpsert(
+            userId = id,
+            day = Scoring.dayKey(),
+            xp = xp,
+            displayName = name.ifBlank { "You" },
+            minutes = minutes,
+            level = level,
+        )
         call("POST", "/rest/v1/daily_xp?on_conflict=user_id,day", body.toString(), accessToken(), "resolution=merge-duplicates,return=minimal")
     }
 

@@ -115,6 +115,33 @@ object Scoring {
         else -> "Time to unplug"
     }
 
+    /**
+     * daily_xp upsert. Existing columns stay user_id, day, xp, and display_name.
+     * minutes, goal_minutes, difficulty, and met_goal are the live table columns.
+     * goal_minutes must be 60, 180, or 300, and difficulty must be easy, medium, or hard.
+     * A missing reading leaves the screen-time columns off so the row is not invented.
+     */
+    fun dailyXpUpsert(
+        userId: String,
+        day: String,
+        xp: Int,
+        displayName: String,
+        minutes: Int?,
+        level: BrainHealthLevel,
+    ): org.json.JSONObject {
+        val body = org.json.JSONObject()
+            .put("user_id", userId)
+            .put("day", day)
+            .put("xp", xp.coerceAtLeast(0))
+            .put("display_name", displayName)
+        val measured = minutes?.coerceIn(0, 1440) ?: return body
+        body.put("minutes", measured)
+            .put("goal_minutes", level.goalMinutes)
+            .put("difficulty", level.label.lowercase(Locale.US))
+            .put("met_goal", measured > 0 && measured <= level.goalMinutes)
+        return body
+    }
+
     /** [bonus] (Focus recovery XP) lands after the floor so a deep-red day still shows the recovery. */
     fun dailyXp(screenMinutes: Int, goalMinutes: Int, askBrainCount: Int, ransomDebit: Int = 0, bonus: Int = 0): Int {
         val delta = goalMinutes.coerceAtLeast(0) - screenMinutes.coerceAtLeast(0)
