@@ -44,7 +44,7 @@ class BlockAccessibilityService : AccessibilityService() {
 
     private fun consider(packageName: String) {
         if (!RotRunGraph.ready()) return
-        if (ShieldSession.openedInto(packageName) && RotRunGraph.repo.lockedOut()) ShieldSession.release()
+        if (ShieldSession.openedInto(packageName) && (RotRunGraph.repo.lockedOut() || RotRunGraph.repo.state.value.focus != null)) ShieldSession.release()
         if (ShieldSession.blocks(packageName)) {
             hide()
             if (ShieldSession.openedInto(packageName) && !repoReadyBlocked(packageName)) ShieldSession.release()

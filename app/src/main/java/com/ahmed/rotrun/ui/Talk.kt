@@ -48,7 +48,9 @@ fun TalkSheet(repo: RotRunRepository, onClose: () -> Unit) {
     var signedIn by remember { mutableStateOf(repo.backend.signedIn) }
     var needsConsent by remember { mutableStateOf(repo.backend.needsConsent()) }
     var turns by remember { mutableStateOf(repo.backend.turns()) }
+    var routinesOpen by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) note = "Microphone access is off."
         else startVoice(repo) { note = it }
@@ -56,11 +58,18 @@ fun TalkSheet(repo: RotRunRepository, onClose: () -> Unit) {
     CompositionLocalProvider(LocalContentColor provides rot().ink) {
     Column(Modifier.fillMaxSize().background(rot().page).statusBarsPadding().navigationBarsPadding().padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Talk to Brain", fontWeight = FontWeight.Bold, fontSize = 22.sp)
-            Text("Close", color = Melt.Action, modifier = Modifier.clickable {
-                repo.backend.stopVoice()
-                onClose()
-            })
+            Text("Talk to Rot", fontWeight = FontWeight.Bold, fontSize = 22.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("Routines", color = Melt.Action, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { routinesOpen = true })
+                Text("Close", color = Melt.Action, modifier = Modifier.clickable {
+                    repo.backend.stopVoice()
+                    onClose()
+                })
+            }
+        }
+        if (routinesOpen) {
+            RoutinesPage { routinesOpen = false; turns = repo.backend.turns() }
+            return@Column
         }
         if (!signedIn) {
             AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.padding(vertical = 16.dp).size(120.dp))
@@ -108,10 +117,35 @@ fun TalkSheet(repo: RotRunRepository, onClose: () -> Unit) {
                 Text("Send", color = Melt.Action, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp).clickable(enabled = !busy) {
                     val message = draft.trim()
                     if (message.isEmpty() || busy) return@clickable
+                    if (com.ahmed.rotrun.logic.RotRoutineChat.looksLikeRoutine(message) && android.os.Build.VERSION.SDK_INT >= 33) {
+                        askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
                     busy = true
                     draft = ""
                     CoroutineScope(Dispatchers.IO).launch {
-                        val reply = repo.backend.sendChat(message, "home")
+                        val routine = com.ahmed.rotrun.logic.RotRoutineChat.parse(message)
+                        val reply = if (com.ahmed.rotrun.logic.RotRoutineChat.looksLikeRoutine(message)) {
+                            repo.backend.noteFromUser(message)
+                            val text = if (routine == null) {
+                                com.ahmed.rotrun.logic.RotRoutineChat.missingTimeReply()
+                            } else {
+                                val saved = com.ahmed.rotrun.logic.RotRoutine(
+                                    title = routine.note,
+                                    message = com.ahmed.rotrun.logic.RotRoutineChat.rotLine(routine.note),
+                                    hour = routine.hour,
+                                    minute = routine.minute,
+                                    repeatKind = routine.repeatKind,
+                                    onceDay = routine.onceDay,
+                                )
+                                com.ahmed.rotrun.data.RoutineStore.upsert(context, saved)
+                                com.ahmed.rotrun.watch.RotRoutineAlarms.schedule(context, saved)
+                                com.ahmed.rotrun.logic.RotRoutineChat.savedReply(saved, com.ahmed.rotrun.watch.RotRoutineAlarms.notificationsAllowed(context))
+                            }
+                            repo.backend.noteFromRot(text)
+                            text
+                        } else {
+                            repo.backend.sendChat(message, "home")
+                        }
                         withContext(Dispatchers.Main) {
                             turns = repo.backend.turns().ifEmpty { turns + ("assistant" to reply) }
                             if (reply == FreeTier.limitMessage) note = reply

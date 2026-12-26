@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Help
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.material.icons.filled.Refresh
@@ -106,6 +107,7 @@ fun SettingsScreen(state: SavedState, installed: List<TrackedApp>, repo: RotRunR
     }
     when (page) {
         "styles" -> StylesPage(state, repo) { page = "root" }
+        "routines" -> RoutinesPage { page = "root" }
         "rewards" -> RewardsPage(state, repo) { page = "root" }
         "icon" -> IconPage(state, repo) { page = "root" }
         "support" -> SupportPage { page = it }
@@ -198,29 +200,14 @@ private fun RootSettings(
             }
         }
         CardGroup {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Text("Upgrade reminders", color = chrome.ink, fontWeight = FontWeight.Bold)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "One local note a day from Rot about RotRun Premium. Off until you turn this on. RotRun will not ask for notification permission just to send these.",
-                        color = chrome.muted,
-                        fontSize = 13.sp,
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
-                    )
-                    GreenSwitch(state.upgradeReminders) { enabled ->
-                        repo.update { it.copy(upgradeReminders = enabled) }
-                        com.ahmed.rotrun.watch.UpgradeReminders.sync(context, repo.state.value)
-                    }
-                }
-            }
-        }
-        CardGroup {
             RowLink("Brain Health", state.brainHealth, Icons.Default.Favorite, Color(0xFFFF3B30)) { open("brain") }
             Hairline()
             RowLink("Excluded Apps", icon = Icons.Default.Diamond, tint = Color(0xFF5AC8FA)) { open("excluded") }
         }
         CardGroup {
             RowLink("Intervention Style", icon = Icons.Default.Chat, tint = Color(0xFF64B5F6)) { open("styles") }
+            Hairline()
+            RowLink("Routines", icon = Icons.Default.Notifications, tint = Color(0xFFFF9F0A)) { open("routines") }
             Hairline()
             RowLink("Rewards", icon = Icons.Default.CardGiftcard, tint = Color(0xFFFF9F0A)) { open("rewards") }
             Hairline()
@@ -386,16 +373,16 @@ private fun ExcludedPage(state: SavedState, installed: List<TrackedApp>, repo: R
         Column(Modifier.padding(20.dp)) {
             Text("Excluded Apps", color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 22.sp)
             Text("Time spent in these apps won’t lower your brain health (e.g. Maps, Slack, Spotify).", color = chrome.muted, modifier = Modifier.padding(top = 6.dp))
-            Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(chrome.card)) {
-                if (state.excluded.isEmpty()) Text("No apps yet", color = chrome.muted, modifier = Modifier.padding(16.dp))
-                state.excluded.forEach { app ->
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AppGlyph(app.packageName, Modifier.size(36.dp))
-                        Text(app.label, color = chrome.ink, modifier = Modifier.padding(start = 12.dp), fontWeight = FontWeight.SemiBold)
-                    }
-                }
+            if (state.excluded.isEmpty()) Text("No apps yet", color = chrome.muted, modifier = Modifier.padding(top = 12.dp))
+            AppRemoveGrid(state.excluded) { app ->
+                repo.update { it.copy(excluded = it.excluded.filterNot { row -> row.packageName == app.packageName }) }
             }
-            Text("Add More Apps", color = chrome.blue, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp).clickable { picking = true })
+            Box(
+                Modifier.padding(top = 16.dp).fillMaxWidth().height(56.dp).clip(CircleShape).background(chrome.blue).clickable { picking = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Add More Apps", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+            }
         }
     }
     if (picking) {

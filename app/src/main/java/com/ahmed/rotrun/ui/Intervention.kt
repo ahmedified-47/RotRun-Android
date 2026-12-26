@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -82,9 +84,8 @@ fun InterventionFlow(
     var mode by remember { mutableStateOf(startMode) }
     val name = InterventionCopy.displayName(appName)
     val friend = state.cameoName.takeIf { state.cameoToday() }
-    val locked = repo.lockedOut()
-    if (mode == "shield" || locked) {
-        val kind = repo.shieldKind()
+    val kind = repo.shieldKind()
+    if (mode == "shield" || kind != ShieldKind.Blocked) {
         val left = state.focus?.targetMinutes?.let { target ->
             ((target * 60_000L - (System.currentTimeMillis() - state.focus!!.startedAt)) / 60_000L).toInt().coerceAtLeast(0) + 1
         }
@@ -95,10 +96,6 @@ fun InterventionFlow(
                     ShieldKind.Blocked -> {
                         repo.chargeAskBrain(System.currentTimeMillis())
                         mode = repo.pickStyle() ?: "standard"
-                    }
-                    ShieldKind.Lockout -> {
-                        if (state.focusRecovery) repo.startRecoveryFocus()
-                        onDismiss()
                     }
                     else -> onDismiss()
                 }
@@ -113,7 +110,8 @@ fun InterventionFlow(
         "mirror" -> MirrorFlow(garden, onDismiss, onUnlock)
         "call" -> BrainCallFlow(garden, onDismiss, onUnlock)
         "cameo" -> if (friend != null) CameoFlow(garden, friend, state.cameoKind, name, onDismiss, onUnlock) else CheckFlow(garden, onDismiss, onUnlock)
-        "quick", "standard" -> CheckFlow(garden, onDismiss, onUnlock)
+        "standard" -> StandardDialogueFlow(name, onDismiss, onUnlock)
+        "quick" -> CheckFlow(garden, onDismiss, onUnlock)
         else -> CheckFlow(garden, onDismiss, onUnlock)
     }
 }
@@ -331,9 +329,94 @@ private fun CameoFlow(garden: GardenPalette, friend: String, kind: String, appNa
         CheckFlow(garden, onDismiss, onUnlock, start = Step.Limit)
         return
     }
-    GardenStage(garden, RotPose.Cheer, "${InterventionCopy.roast(kind.ifBlank { "note" }, friend)} Opening $appName anyway?") {
+    val line = "${InterventionCopy.roast(kind.ifBlank { "note" }, friend)} Opening $appName anyway?"
+    Column(
+        Modifier.fillMaxSize().background(garden.skyTop).statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(friend, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.padding(top = 18.dp))
+        Text("left a note", color = Color.White.copy(alpha = 0.86f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(18.dp))
+        Text(
+            line,
+            color = Color(0xFF1C1C1E),
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White).padding(18.dp),
+        )
+        Spacer(Modifier.height(28.dp))
+        RotMascot(RotPose.Cheer, Modifier.size(168.dp))
+        Spacer(Modifier.weight(1f))
         PillButton("Walk away", Color(0xFF2F86F6), Color(0xFF1B63CC), Color.White, onDismiss)
         TextAction("Open it anyway") { past = true }
+        Spacer(Modifier.height(18.dp))
+    }
+}
+
+@Composable
+private fun StandardDialogueFlow(appName: String, onDismiss: () -> Unit, onUnlock: (Int) -> Unit) {
+    val chrome = rot()
+    var lines by remember { mutableStateOf(listOf<Pair<Boolean, String>>()) }
+    var beat by remember { mutableStateOf("intro") }
+    var minutes by remember { mutableIntStateOf(10) }
+    LaunchedEffect(Unit) {
+        delay(280)
+        lines = lines + (true to "yo it's me. brain")
+        delay(420)
+        lines = lines + (true to "you really gotta open this?")
+        beat = "yesno"
+    }
+    Column(Modifier.fillMaxSize().background(chrome.page).statusBarsPadding().navigationBarsPadding()) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Your Brain", color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text(appName, color = chrome.muted, fontSize = 13.sp)
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            lines.forEach { (brain, text) ->
+                Text(
+                    text,
+                    color = if (brain) chrome.ink else Color.White,
+                    modifier = Modifier.padding(vertical = 4.dp).clip(RoundedCornerShape(18.dp))
+                        .background(if (brain) chrome.card else Color(0xFF007AFF))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (beat) {
+                "yesno" -> {
+                    Text("yes i really do", color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clip(CircleShape).background(Color(0xFF007AFF)).clickable {
+                        beat = "intro"
+                        lines = lines + (false to "yes i really do")
+                    }.padding(vertical = 12.dp))
+                    Text("nah, you're right", color = chrome.ink, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clickable {
+                        lines = lines + (false to "nah, you're right") + (true to "bet. go live.")
+                        onDismiss()
+                    }.padding(vertical = 8.dp))
+                }
+                "duration" -> listOf(10, 20, 30).forEach { value ->
+                    Text("$value mins", color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clip(CircleShape).background(Color(0xFF007AFF)).clickable {
+                        minutes = value
+                        lines = lines + (false to "$value mins") + (true to "ok lol go for it")
+                        beat = "confirm"
+                    }.padding(vertical = 12.dp))
+                }
+                "confirm" -> {
+                    Text("Open the app and rot", color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clip(CircleShape).background(Color(0xFF007AFF)).clickable { onUnlock(minutes) }.padding(vertical = 12.dp))
+                    Text("Actually I don't need this", color = chrome.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clickable(onClick = onDismiss).padding(vertical = 8.dp))
+                }
+            }
+        }
+    }
+    LaunchedEffect(lines.size) {
+        if (beat == "intro" && lines.any { it.second == "yes i really do" } && lines.none { it.second == "so how long?" }) {
+            delay(360)
+            lines = lines + (true to "alright more rot it is")
+            delay(360)
+            lines = lines + (true to "so how long?")
+            beat = "duration"
+        }
     }
 }
 

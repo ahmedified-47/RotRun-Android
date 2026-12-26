@@ -225,6 +225,11 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
         remember("assistant", text)
     }
 
+    fun noteFromUser(text: String) {
+        if (text.isBlank()) return
+        remember("user", text)
+    }
+
     fun forgetAll(): String? {
         if (!signedIn) return "Sign in first."
         val response = call("POST", "/functions/v1/agent-qa", JSONObject().put("type", "forget_all").toString(), accessToken())

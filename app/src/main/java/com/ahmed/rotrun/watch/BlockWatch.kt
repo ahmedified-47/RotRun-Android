@@ -115,7 +115,7 @@ class BlockWatchService : Service() {
             hideOverlay()
             return
         }
-        if (ShieldSession.openedInto(packageName) && repo.lockedOut()) ShieldSession.release()
+        if (ShieldSession.openedInto(packageName) && (repo.lockedOut() || repo.state.value.focus != null)) ShieldSession.release()
         if (ShieldSession.blocks(packageName)) {
             hideOverlay()
             if (ShieldSession.openedInto(packageName) && !repo.isBlocked(packageName, repo.safetyPackages())) {

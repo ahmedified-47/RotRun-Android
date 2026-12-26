@@ -642,20 +642,18 @@ private fun BlockerEditor(
             }
             Text("Blocked Apps", color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.fillMaxWidth())
             Text("Used for ${modeLabel(draft.mode)}. Each mode keeps its own list.", color = chrome.muted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp))
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(chrome.inset).clickable { picking = true }.padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Text(listName, color = chrome.muted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
+            if (draft.apps.isEmpty()) {
+                Text("No apps yet. Add the ones that rot your brain.", color = chrome.muted, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            }
+            AppRemoveGrid(draft.apps) { app ->
+                draft = draft.copy(apps = draft.apps.filterNot { it.packageName == app.packageName })
+            }
+            Box(
+                Modifier.padding(top = 8.dp).fillMaxWidth().height(56.dp).clip(CircleShape).background(BlockInk.Blue).clickable { picking = true },
+                contentAlignment = Alignment.Center,
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(listName, color = chrome.ink, fontWeight = FontWeight.Bold)
-                    Text(
-                        if (draft.apps.isEmpty()) "No apps yet" else "${draft.apps.size} apps",
-                        color = chrome.muted,
-                        fontSize = 13.sp,
-                    )
-                }
-                Text("🚀", modifier = Modifier.padding(end = 8.dp))
-                Text("›", color = chrome.muted, fontWeight = FontWeight.Bold)
+                Text("Add More Apps", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
             }
             if (draft.mode == "schedule") {
                 Text("Timeframe", color = chrome.ink, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp).fillMaxWidth())
@@ -804,6 +802,17 @@ fun EditListSheet(draft: AppList, onRename: (String) -> Unit, onClear: () -> Uni
                     Text("Add More Apps", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun AppRemoveGrid(apps: List<TrackedApp>, onRemove: (TrackedApp) -> Unit) {
+    val field = if (rot().dark) blockColors().inset else Color(0xFFF4F4F6)
+    apps.chunked(3).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            row.forEach { app -> AppCell(app, field, Modifier.weight(1f)) { onRemove(app) } }
+            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }

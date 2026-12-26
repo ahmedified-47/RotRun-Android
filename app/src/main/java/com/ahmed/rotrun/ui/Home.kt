@@ -121,6 +121,7 @@ private fun HomeHero(scene: HomeScene, state: SavedState, health: Int?, onTalk: 
             energy = energyFor(health),
             accessory = if (energyFor(health) == RotEnergy.Low) RotAccessory.None else accessoryFor(state.theme),
             interactive = true,
+            onTap = onTalk,
             onLongPress = onTalk,
             modifier = Modifier.align(Alignment.TopCenter).padding(top = top + 70.dp).fillMaxWidth().height(228.dp),
         )

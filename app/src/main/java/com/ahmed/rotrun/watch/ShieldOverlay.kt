@@ -97,10 +97,6 @@ object ShieldOverlay {
                         onAction = {
                             when (kind) {
                                 ShieldKind.Blocked -> onAsk()
-                                ShieldKind.Lockout -> {
-                                    if (state.focusRecovery) repo.startRecoveryFocus()
-                                    goHome()
-                                }
                                 else -> goHome()
                             }
                         },

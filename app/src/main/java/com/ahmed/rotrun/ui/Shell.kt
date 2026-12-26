@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.overscroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
@@ -188,7 +189,13 @@ private fun MainShell(repo: RotRunRepository) {
     }
     Box(Modifier.fillMaxSize().background(canvas)) {
         CompositionLocalProvider(LocalContentColor provides if (scenicHome) Color.White else rot().ink) {
-        Column(Modifier.fillMaxSize().then(if (tab == Tab.Home) Modifier else Modifier.statusBarsPadding()).verticalScroll(scroll).padding(bottom = tabClearance)) {
+        Column(
+            Modifier.fillMaxSize()
+                .then(if (tab == Tab.Home) Modifier else Modifier.statusBarsPadding())
+                .then(if (tab == Tab.Home) Modifier.overscroll(null) else Modifier)
+                .verticalScroll(scroll)
+                .padding(bottom = tabClearance),
+        ) {
             when (tab) {
                 Tab.Home -> HomeScreen(state, usage, refreshing, repo::refreshUsage, { talk = true }, {
                     context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
@@ -211,10 +218,7 @@ private fun MainShell(repo: RotRunRepository) {
             modifier = Modifier.align(Alignment.BottomCenter),
         )
         if (focusSheet) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable { focusSheet = false })
-            Box(Modifier.align(Alignment.BottomCenter).padding(12.dp).navigationBarsPadding()) {
-                FocusChooser(onClose = { focusSheet = false }, repo = repo)
-            }
+            FocusChooser(onClose = { focusSheet = false }, repo = repo)
         }
         state.focus?.let { FocusOverlay(it, repo) }
         if (talk) TalkSheet(repo) { talk = false }

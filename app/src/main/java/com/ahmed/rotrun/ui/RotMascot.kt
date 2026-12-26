@@ -101,13 +101,17 @@ fun HomeRot(
     intro: Boolean = true,
     interactive: Boolean = false,
     onLongPress: (() -> Unit)? = null,
+    onTap: (() -> Unit)? = null,
 ) {
     val clock = rememberRotClock()
     var tapAt by remember { mutableLongStateOf(-1L) }
     val tap = if (interactive) {
-        Modifier.pointerInput(onLongPress) {
+        Modifier.pointerInput(onLongPress, onTap) {
             detectTapGestures(
-                onTap = { tapAt = clock.value },
+                onTap = {
+                    tapAt = clock.value
+                    onTap?.invoke()
+                },
                 onLongPress = onLongPress?.let { action -> { action() } },
             )
         }
@@ -307,15 +311,15 @@ private fun homeRoam(ms: Long, energy: RotEnergy): Float {
         RotEnergy.Low -> 0.00022
     }
     val span = when (energy) {
-        RotEnergy.High -> 0.16f
-        RotEnergy.Mid -> 0.11f
-        RotEnergy.Low -> 0.06f
+        RotEnergy.High -> 0.22f
+        RotEnergy.Mid -> 0.16f
+        RotEnergy.Low -> 0.09f
     }
     return (sin(ms * speed) * span).toFloat()
 }
 
 private fun homeBob(ms: Long, energy: RotEnergy): Float {
-    val amp = if (energy == RotEnergy.Low) 3.5f else 7f
+    val amp = if (energy == RotEnergy.Low) 7f else 14f
     return (sin(ms / 380.0) * amp).toFloat()
 }
 

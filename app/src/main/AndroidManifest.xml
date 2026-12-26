@@ -182,6 +182,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".watch.RotRoutineReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".watch.BootReceiver"
             android:exported="false">
             <intent-filter>

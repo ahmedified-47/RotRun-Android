@@ -24,9 +24,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ahmed.rotrun.logic.InterventionCopy
-import com.ahmed.rotrun.logic.Lockout
 import com.ahmed.rotrun.logic.ShieldKind
-import com.ahmed.rotrun.logic.ShieldPalette
+import com.ahmed.rotrun.logic.ShieldMascotRotation
 
 /** Everything a shield needs to draw. Built by the overlay and the in-app fallback alike. */
 data class ShieldContent(
@@ -39,46 +38,38 @@ data class ShieldContent(
     val secondary: String? = null,
 )
 
-private val FocusLounge = ShieldContent(
-    RotPose.Lounge, Color(0xFF26231F), Color(0xFFE49B56),
-    "Focus Mode active", "Brain's off the clock. Leave a message.", "Close",
-)
-
-private val FocusBeach = ShieldContent(
-    RotPose.Beach, Color(0xFF21262A), Color(0xFF68B0DC),
-    "Focus Mode active", "Gone to the beach. Back never.", "Close",
-)
-
 fun shieldContent(kind: ShieldKind, packageName: String, label: String, recoveryOn: Boolean, minutesLeft: Int? = null): ShieldContent {
     val name = InterventionCopy.displayName(label)
     return when (kind) {
         ShieldKind.Blocked -> {
-            val copy = InterventionCopy.forPackage(packageName, name)
+            val beat = ShieldMascotRotation.next(packageName)
             ShieldContent(
-                RotPose.Sick,
-                Color(ShieldPalette.background(copy.id)),
-                Color(ShieldPalette.accent(copy.id)),
-                copy.headline,
-                listOfNotNull(copy.body, copy.footer).joinToString("\n\n"),
+                beat.pose,
+                Color(0xFF282325),
+                Color(beat.button),
+                ShieldMascotRotation.filled(beat.title, name),
+                ShieldMascotRotation.filled(beat.subtitle, name),
                 "Ask my brain",
             )
         }
-        ShieldKind.Focus -> if ((packageName.hashCode() and 1) == 0) FocusLounge else FocusBeach
+        ShieldKind.Focus, ShieldKind.Recovering -> {
+            val beach = (packageName.hashCode() and 1) != 0
+            val remaining = minutesLeft?.takeIf { it > 0 }?.let { "${it}m left" }
+            ShieldContent(
+                if (beach) RotPose.Beach else RotPose.Lounge,
+                if (beach) Color(0xFF21262A) else Color(0xFF26231F),
+                if (beach) Color(0xFF68B0DC) else Color(0xFFE49B56),
+                "Focus Mode Active",
+                listOfNotNull("Stay locked in — no bypasses during Focus Mode.", remaining).joinToString("\n\n"),
+                "Close",
+            )
+        }
         ShieldKind.Lockout -> ShieldContent(
-            RotPose.Dizzy, Color(0xFF231F24), Color(0xFF7C6CF2),
-            "Brain Health hit 0%",
-            if (recoveryOn) {
-                "Your brain is fried, so $name stays locked. ${Lockout.RECOVERY_MINUTES} minutes of Focus brings it back."
-            } else {
-                "Your brain is fried, so $name stays locked until your Brain Health climbs back above 0%."
-            },
-            if (recoveryOn) "Start Focus Mode to Recover" else "Close",
-            secondary = if (recoveryOn) "Close" else null,
-        )
-        ShieldKind.Recovering -> ShieldContent(
-            RotPose.Sick, Color(0xFF1F2624), Color(0xFF4FB286),
-            "Recovering…",
-            "Stay off $name and your brain climbs back above 0%." + (minutesLeft?.let { "\n\n${it}m to go." } ?: ""),
+            RotPose.Dizzy,
+            Color(0xFF1C1A1B),
+            Color(0xFF55505A),
+            "Hard Lockout Active",
+            "Brain Health at 0%.\n\nYour brain is fried for today. Blocked apps stay locked until tomorrow.",
             "Close",
         )
     }
@@ -102,7 +93,7 @@ fun ShieldScreen(content: ShieldContent, onAction: () -> Unit, onSecondary: () -
         )
         Text(
             content.body,
-            color = Color(0xFFA6A2A4),
+            color = Color.White.copy(alpha = 0.72f),
             fontSize = 20.sp,
             lineHeight = 27.sp,
             textAlign = TextAlign.Center,

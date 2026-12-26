@@ -125,7 +125,7 @@ class RotRunRepository(context: Context) {
         refreshUsage()
         loadInstalled()
         billing.start()
-        com.ahmed.rotrun.watch.UpgradeReminders.sync(app, _state.value)
+        com.ahmed.rotrun.watch.RotRoutineAlarms.rescheduleAll(app)
         com.ahmed.rotrun.watch.RotNudges.consider(app, this)
     }
 
@@ -311,6 +311,7 @@ class RotRunRepository(context: Context) {
             scope = scopeName,
         )
         update { it.copy(focus = session) }
+        com.ahmed.rotrun.watch.ShieldSession.release()
         val target = if (legendary || targetMinutes == null) "As long as you can!" else "${targetMinutes}m"
         val apps = if (scopeName == "brainrot") "Brainrot Apps" else "All Apps"
         val legend = if (legendary) " · Legendary" else ""
@@ -321,6 +322,7 @@ class RotRunRepository(context: Context) {
         val had = _state.value.focus != null
         val before = _state.value.recoveryXp
         update { expireFocus(it, force = true) }
+        com.ahmed.rotrun.watch.ShieldSession.release()
         if (had) toast("Focus ended")
         afterRecovery(before)
     }
@@ -437,14 +439,37 @@ class RotRunRepository(context: Context) {
 
     fun shieldKind(): ShieldKind {
         val focus = _state.value.focus
+        val locked = lockedOut()
         return when {
-            lockedOut() -> if (focus?.recovery == true) ShieldKind.Recovering else ShieldKind.Lockout
+            locked -> ShieldKind.Lockout
             focus != null -> ShieldKind.Focus
             else -> ShieldKind.Blocked
         }
     }
 
-    fun setZeroLockout(on: Boolean) = update { it.copy(zeroLockout = on, focusRecovery = if (on) it.focusRecovery else false) }
+    fun setZeroLockout(on: Boolean) {
+        update { it.copy(zeroLockout = on, focusRecovery = if (on) it.focusRecovery else false) }
+        if (on) refreshUsage() else com.ahmed.rotrun.watch.ShieldSession.release()
+    }
+
+    fun openChat() {
+        _pulses.tryEmit(UiPulse.OpenChat)
+    }
+
+    fun ingestRoutine(message: String) {
+        val text = message.trim()
+        if (text.isEmpty()) return
+        val prefs = app.getSharedPreferences("rotrun.flags", android.content.Context.MODE_PRIVATE)
+        val stamp = text
+        val delivered = prefs.getString("routine.delivered", "").orEmpty().split('\n').filter { it.isNotBlank() }.toMutableList()
+        if (stamp !in delivered) {
+            delivered += stamp
+            while (delivered.size > 40) delivered.removeAt(0)
+            prefs.edit().putString("routine.delivered", delivered.joinToString("\n")).apply()
+            backend.noteFromRot(text)
+        }
+        openChat()
+    }
 
     fun setFocusRecovery(on: Boolean) = update { it.copy(focusRecovery = on && it.zeroLockout) }
 
@@ -459,6 +484,7 @@ class RotRunRepository(context: Context) {
             recovery = true,
         )
         update { it.copy(focus = session) }
+        com.ahmed.rotrun.watch.ShieldSession.release()
         toast("Recovery Focus started · ${Lockout.RECOVERY_MINUTES}m")
         return true
     }

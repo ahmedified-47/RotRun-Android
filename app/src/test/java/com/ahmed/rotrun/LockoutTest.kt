@@ -3,7 +3,16 @@ package com.ahmed.rotrun
 import com.ahmed.rotrun.logic.BlockRules
 import com.ahmed.rotrun.logic.BrainHealthLevel
 import com.ahmed.rotrun.logic.Lockout
+import com.ahmed.rotrun.logic.RotRoutine
+import com.ahmed.rotrun.logic.RotRoutineChat
+import com.ahmed.rotrun.logic.RotRoutineRepeat
+import com.ahmed.rotrun.logic.RotRoutineSchedule
 import com.ahmed.rotrun.logic.Scoring
+import com.ahmed.rotrun.logic.ShieldKind
+import com.ahmed.rotrun.logic.shieldDecision
+import com.ahmed.rotrun.ui.shieldContent
+import java.time.LocalDate
+import java.time.LocalDateTime
 import com.ahmed.rotrun.ui.cumulative
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -68,6 +77,51 @@ class LockoutTest {
         assertEquals(Lockout.RECOVERY_XP, Scoring.dailyXp(260, 240, 0, 0, Lockout.RECOVERY_XP))
         assertEquals(Scoring.dailyXp(100, 240, 0) + 50, Scoring.dailyXp(100, 240, 0, 0, 50))
         assertEquals(Scoring.dailyXp(100, 240, 0), Scoring.dailyXp(100, 240, 0, 0, -20))
+    }
+
+    @Test
+    fun focusAndLockoutShieldsAreCloseOnly() {
+        assertEquals(ShieldKind.Lockout, shieldDecision(lockedOut = true, focusActive = true))
+        assertEquals(ShieldKind.Focus, shieldDecision(lockedOut = false, focusActive = true))
+        assertEquals(ShieldKind.Blocked, shieldDecision(lockedOut = false, focusActive = false))
+        val focus = shieldContent(ShieldKind.Focus, "com.instagram.android", "Instagram", recoveryOn = true, minutesLeft = 12)
+        assertEquals("Close", focus.action)
+        assertEquals("Focus Mode Active", focus.title)
+        assertEquals(null, focus.secondary)
+        val lockout = shieldContent(ShieldKind.Lockout, "com.instagram.android", "Instagram", recoveryOn = true)
+        assertEquals("Close", lockout.action)
+        assertEquals("Hard Lockout Active", lockout.title)
+        assertEquals(null, lockout.secondary)
+        assertFalse(lockout.action.contains("Ask my brain"))
+        val blocked = shieldContent(ShieldKind.Blocked, "com.instagram.android", "Instagram", recoveryOn = false)
+        assertEquals("Ask my brain", blocked.action)
+    }
+
+    @Test
+    fun turningLockoutOffClearsTheCloseOnlyDecision() {
+        assertTrue(Lockout.active(enabled = true, health = 0))
+        assertEquals(ShieldKind.Lockout, shieldDecision(lockedOut = true, focusActive = false))
+        assertFalse(Lockout.active(enabled = false, health = 0))
+        assertEquals(ShieldKind.Blocked, shieldDecision(lockedOut = false, focusActive = false))
+    }
+
+    @Test
+    fun remindMeAtEightPmCreatesADailyRoutine() {
+        val draft = RotRoutineChat.parse("remind me at 8pm to put the phone down", LocalDate.of(2026, 12, 26))
+        assertEquals(20, draft!!.hour)
+        assertEquals(0, draft.minute)
+        assertEquals(RotRoutineRepeat.Daily, draft.repeatKind)
+        assertEquals("put the phone down", draft.note)
+        val routine = RotRoutine(
+            title = draft.note,
+            message = RotRoutineChat.rotLine(draft.note),
+            hour = draft.hour,
+            minute = draft.minute,
+            repeatKind = draft.repeatKind,
+        )
+        val next = RotRoutineSchedule.nextTrigger(routine, LocalDateTime.of(2026, 12, 26, 19, 0))
+        assertTrue(next != null && next > 0L)
+        assertEquals(null, RotRoutineChat.parse("hello rot"))
     }
 
     @Test

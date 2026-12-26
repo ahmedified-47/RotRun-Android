@@ -45,6 +45,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handle(intent: Intent?) {
+        val routine = intent?.getStringExtra(com.ahmed.rotrun.watch.RotRoutineAlarms.EXTRA_MESSAGE)
+        if (!routine.isNullOrBlank() && RotRunGraph.ready()) {
+            RotRunGraph.repo.ingestRoutine(routine)
+            intent.removeExtra(com.ahmed.rotrun.watch.RotRoutineAlarms.EXTRA_MESSAGE)
+        }
         val uri = intent?.data ?: return
         if (uri.scheme != "rotrun") return
         val repo = RotRunGraph.repo
