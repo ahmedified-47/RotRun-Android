@@ -220,9 +220,11 @@ class RotRunRepository(context: Context) {
         }
     }
 
-    fun advance() = update { stepForward(it) }
+    fun advance() = update { com.ahmed.rotrun.logic.ShortOnboarding.advance(it) }
 
-    fun back() = update { stepBack(it) }
+    fun back() = update { com.ahmed.rotrun.logic.ShortOnboarding.back(it) }
+
+    fun finishOnboarding() = update { com.ahmed.rotrun.logic.ShortOnboarding.finish(it) }
 
     fun declineAccess() = update { current ->
         val offerMissing = OnboardingStep.OneTimeOffer.skipped(current.copy(yearly70Dismissed = false, premium = false))
@@ -805,7 +807,11 @@ class RotRunRepository(context: Context) {
         val focusJson = json.optJSONObject("focus")
         return SavedState(
             onboardingCompleted = json.optBoolean("onboardingCompleted"),
-            onboardingStep = json.optInt("onboardingStep"),
+            onboardingStep = if (json.optBoolean("onboardingCompleted")) {
+                json.optInt("onboardingStep")
+            } else {
+                json.optInt("onboardingStep").takeIf { it in 0..3 } ?: 0
+            },
             pendingResumeStep = json.optInt("pendingResumeStep", -1).takeIf { it >= 0 },
             premium = json.optBoolean("premium"),
             productId = json.optString("productId").ifBlank { null },

@@ -184,11 +184,9 @@ class BlockRulesTest {
 
     @Test
     fun onboardingSkipsTheFakeScreenTimeDialog() {
-        val state = freshState().copy(onboardingStep = OnboardingStep.SelectApps.raw)
-        assertTrue(OnboardingStep.ScreenTimeDialog.skipped(state))
-        assertTrue(OnboardingStep.SeeForYourself.skipped(state))
-        assertTrue(OnboardingStep.ConnectScreenTime.skipped(state))
-        assertEquals(OnboardingStep.EnableFirstRule.raw, stepForward(state).onboardingStep)
+        val started = com.ahmed.rotrun.logic.ShortOnboarding.advance(freshState())
+        assertEquals(com.ahmed.rotrun.logic.ShortOnboardingStep.Permissions.raw, started.onboardingStep)
+        assertFalse(started.onboardingCompleted)
     }
 
     @Test

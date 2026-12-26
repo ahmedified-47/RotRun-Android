@@ -98,6 +98,11 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun OnboardingScreen(repo: RotRunRepository) {
+    ShortOnboardingScreen(repo)
+}
+
+@Composable
+private fun LegacyOnboardingScreen(repo: RotRunRepository) {
     val state by repo.state.collectAsState()
     val installed by repo.installed.collectAsState()
     val step = OnboardingStep.fromRaw(state.onboardingStep)
