@@ -37,21 +37,22 @@ import com.ahmed.rotrun.logic.Scoring
 import com.ahmed.rotrun.watch.RotRoutineAlarms
 
 @Composable
-fun RoutinesPage(onBack: () -> Unit) {
+fun RoutinesPage(scrollIndependently: Boolean = true, onBack: () -> Unit) {
     val context = LocalContext.current
     val chrome = rot()
-    var routines by remember { mutableStateOf(RoutineStore.load(context)) }
+    var routines by remember { mutableStateOf(runCatching { RoutineStore.load(context) }.getOrDefault(emptyList())) }
     var editing by remember { mutableStateOf<RotRoutine?>(null) }
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     fun reload() {
-        routines = RoutineStore.load(context)
+        routines = runCatching { RoutineStore.load(context) }.getOrDefault(emptyList())
     }
     fun requestNotify() {
         if (Build.VERSION.SDK_INT >= 33 && !RotRoutineAlarms.notificationsAllowed(context)) {
-            askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+            runCatching { askNotify.launch(Manifest.permission.POST_NOTIFICATIONS) }
         }
     }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+    val scroll = if (scrollIndependently) Modifier.verticalScroll(rememberScrollState()) else Modifier
+    Column(Modifier.fillMaxWidth().then(scroll).padding(bottom = 24.dp)) {
         Text("‹ Routines", color = chrome.blue, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp).clickable(onClick = onBack))
         Text("Routines", color = chrome.ink, fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp))
         Text(
@@ -75,9 +76,9 @@ fun RoutinesPage(onBack: () -> Unit) {
                     checked = routine.enabled,
                     onCheckedChange = { enabled ->
                         val next = routine.copy(enabled = enabled)
-                        RoutineStore.upsert(context, next)
+                        runCatching { RoutineStore.upsert(context, next) }
                         if (enabled) requestNotify()
-                        RotRoutineAlarms.schedule(context, next)
+                        runCatching { RotRoutineAlarms.schedule(context, next) }
                         reload()
                     },
                 )
@@ -87,8 +88,8 @@ fun RoutinesPage(onBack: () -> Unit) {
                 color = chrome.danger,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(start = 24.dp, bottom = 4.dp).clickable {
-                    RotRoutineAlarms.cancel(context, routine.id)
-                    RoutineStore.delete(context, routine.id)
+                    runCatching { RotRoutineAlarms.cancel(context, routine.id) }
+                    runCatching { RoutineStore.delete(context, routine.id) }
                     reload()
                 },
             )
@@ -115,9 +116,9 @@ fun RoutinesPage(onBack: () -> Unit) {
             draft,
             onDismiss = { editing = null },
             onSave = { saved ->
-                RoutineStore.upsert(context, saved)
+                runCatching { RoutineStore.upsert(context, saved) }
                 requestNotify()
-                RotRoutineAlarms.schedule(context, saved)
+                runCatching { RotRoutineAlarms.schedule(context, saved) }
                 reload()
                 editing = null
             },
@@ -135,7 +136,7 @@ private fun RoutineEditor(initial: RotRoutine, onDismiss: () -> Unit, onSave: (R
     var repeat by remember { mutableStateOf(initial.repeatKind) }
     var onceDay by remember { mutableStateOf(initial.onceDay ?: Scoring.dayKey()) }
     var days by remember { mutableStateOf(initial.weekdays.toSet()) }
-    Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Routine", color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 22.sp)
         TextField(title, { title = it }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
         TextField(message, { message = it }, label = { Text("What Rot should say") }, modifier = Modifier.fillMaxWidth())

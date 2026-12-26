@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -75,7 +77,7 @@ fun HomeScreen(
     val level = BrainHealthLevel.fromLabel(state.brainHealth)
     val health = Scoring.shownHealth(usage.authorized, usage.drainSeconds, state.focusMinutesToday(), level)
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-        HomeHero(scene, state, health, onTalk)
+        HomeHero(scene, state, health, refreshing, onRefresh, onTalk)
         Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Score(health, scene, refreshing, onRefresh)
             HealthBar(health, scene)
@@ -99,7 +101,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeHero(scene: HomeScene, state: SavedState, health: Int?, onTalk: () -> Unit) {
+private fun HomeHero(scene: HomeScene, state: SavedState, health: Int?, refreshing: Boolean, onRefresh: () -> Unit, onTalk: () -> Unit) {
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val height = top + 312.dp
     BoxWithConstraints(Modifier.fillMaxWidth().height(height)) {
@@ -115,6 +117,14 @@ private fun HomeHero(scene: HomeScene, state: SavedState, health: Int?, onTalk: 
                 letterSpacing = 0.5.sp,
                 modifier = Modifier.align(Alignment.Center),
             )
+            Row(
+                Modifier.align(Alignment.CenterStart),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                HeaderRefresh(scene, refreshing, onRefresh)
+                TalkRotButton(onTalk)
+            }
             StreakPill(state.streak.coerceAtLeast(1), scene, Modifier.align(Alignment.CenterEnd))
         }
         HomeRot(
@@ -125,6 +135,32 @@ private fun HomeHero(scene: HomeScene, state: SavedState, health: Int?, onTalk: 
             onLongPress = onTalk,
             modifier = Modifier.align(Alignment.TopCenter).padding(top = top + 70.dp).fillMaxWidth().height(228.dp),
         )
+    }
+}
+
+@Composable
+private fun HeaderRefresh(scene: HomeScene, refreshing: Boolean, onRefresh: () -> Unit) {
+    Box(
+        Modifier.size(44.dp).clip(CircleShape)
+            .background(if (scene.light) Color.White else Color.White.copy(alpha = 0.92f))
+            .clickable(enabled = !refreshing, onClick = onRefresh)
+            .semantics { contentDescription = "Refresh" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("↻", color = Color(0xFF1C1C1E), fontWeight = FontWeight.Black, fontSize = 20.sp)
+    }
+}
+
+@Composable
+private fun TalkRotButton(onTalk: () -> Unit) {
+    Box(
+        Modifier.size(44.dp).clip(CircleShape)
+            .background(Color.White)
+            .clickable(onClick = onTalk)
+            .semantics { contentDescription = "Talk to Rot" },
+        contentAlignment = Alignment.Center,
+    ) {
+        RotMascot(RotPose.Happy, Modifier.size(34.dp), animated = false)
     }
 }
 

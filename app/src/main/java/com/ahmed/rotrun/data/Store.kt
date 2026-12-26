@@ -435,14 +435,14 @@ class RotRunRepository(context: Context) {
 
     fun pickStyle(): String? {
         val current = _state.value
-        val styles = buildList {
-            if (current.standardDialogue) add("standard")
-            if (com.ahmed.rotrun.logic.StylePrefs.mirrorEnabled(current.mirrorMode, current.brainCall)) add("mirror")
-            if (current.quickCheck) add("quick")
-            if (current.breathingExercise) add("breathing")
-            if (com.ahmed.rotrun.logic.StylePrefs.cameoEligible(current.friendCameo)) add("cameo")
-        }
-        return styles.randomOrNull()
+        val styles = com.ahmed.rotrun.logic.AskBrainRoute.choices(
+            standardDialogue = current.standardDialogue,
+            mirrorMode = com.ahmed.rotrun.logic.StylePrefs.mirrorEnabled(current.mirrorMode, current.brainCall),
+            quickCheck = current.quickCheck,
+            breathingExercise = current.breathingExercise,
+            friendCameo = com.ahmed.rotrun.logic.StylePrefs.cameoEligible(current.friendCameo),
+        )
+        return com.ahmed.rotrun.logic.AskBrainRoute.choose(styles)
     }
 
     /** Current Brain Health, or null while usage access is off or the reading is not from today. */

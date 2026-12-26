@@ -37,16 +37,20 @@ object RotRoutineAlarms {
         val at = RotRoutineSchedule.nextTrigger(routine, LocalDateTime.now()) ?: return
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pending = pending(context, routine)
-        if (Build.VERSION.SDK_INT >= 31 && alarm.canScheduleExactAlarms()) {
+        val exact = Build.VERSION.SDK_INT < 31 || runCatching { alarm.canScheduleExactAlarms() }.getOrDefault(false)
+        val scheduled = exact && runCatching {
             alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
-        } else {
-            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+        }.isSuccess
+        if (!scheduled) {
+            runCatching { alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending) }
         }
     }
 
     fun cancel(context: Context, id: String) {
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        alarm.cancel(pending(context, RotRoutine(id = id, title = "", message = "", hour = 0, minute = 0, repeatKind = com.ahmed.rotrun.logic.RotRoutineRepeat.Daily)))
+        runCatching {
+            alarm.cancel(pending(context, RotRoutine(id = id, title = "", message = "", hour = 0, minute = 0, repeatKind = com.ahmed.rotrun.logic.RotRoutineRepeat.Daily)))
+        }
     }
 
     fun deliver(context: Context, id: String, message: String) {

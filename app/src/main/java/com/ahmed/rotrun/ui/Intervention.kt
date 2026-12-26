@@ -107,9 +107,53 @@ fun InterventionFlow(
         "breathing" -> BreathingFlow(garden, onDismiss, onUnlock)
         "mirror", "call" -> MirrorFlow(garden, onDismiss, onUnlock)
         "cameo" -> CameoFlow(garden, friend, state.cameoKind, name, repo, onDismiss, onUnlock)
-        "standard" -> CheckFlow(garden, onDismiss, onUnlock)
+        "standard" -> StandardDialogueFlow(garden, onDismiss, onUnlock)
         "quick" -> CheckFlow(garden, onDismiss, onUnlock)
-        else -> CheckFlow(garden, onDismiss, onUnlock)
+        else -> StandardDialogueFlow(garden, onDismiss, onUnlock)
+    }
+}
+
+/** Standard Dialogue on the garden. This is not the Quick Check plead screen. */
+@Composable
+private fun StandardDialogueFlow(garden: GardenPalette, onDismiss: () -> Unit, onUnlock: (Int) -> Unit) {
+    var beat by remember { mutableStateOf("ask") }
+    var minutes by remember { mutableIntStateOf(10) }
+    val unlock by rememberUpdatedState(onUnlock)
+    if (beat == "ouch") {
+        LaunchedEffect(minutes) {
+            delay(2800)
+            unlock(minutes)
+        }
+    }
+    GardenStage(
+        garden = garden,
+        pose = when (beat) {
+            "limit" -> RotPose.Annoyed
+            "ouch" -> RotPose.Sick
+            else -> RotPose.Pleading
+        },
+        line = when (beat) {
+            "limit" -> "alright. how long are we talking?"
+            "ouch" -> "ok. $minutes minutes. this still hurts."
+            else -> "yo it's me. brain. you really gotta open this?"
+        },
+    ) {
+        when (beat) {
+            "ask" -> {
+                PillButton("nah, you're right", Color(0xFF2F86F6), Color(0xFF1B63CC), Color.White, onDismiss)
+                TextAction("yes i really do") { beat = "limit" }
+            }
+            "limit" -> {
+                listOf(10, 20, 30).forEach { value ->
+                    PillButton("$value mins", Color.White, Color(0xFFC4C4C8), Color(0xFF1C1C1E)) {
+                        minutes = value
+                        beat = "ouch"
+                    }
+                }
+                TextAction("actually nevermind", onDismiss)
+            }
+            else -> Spacer(Modifier.height(1.dp))
+        }
     }
 }
 
