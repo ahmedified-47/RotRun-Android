@@ -178,7 +178,7 @@ class RotRunRepository(context: Context) {
                 backend.syncStreak(_state.value)
                 if (kept.authorized) {
                     val xp = Scoring.dailyXp((kept.todaySeconds / 60).toInt(), _state.value.goalHours * 60, _state.value.askBrainCount, _state.value.ransomDebit, _state.value.recoveryXp)
-                    backend.syncXp(xp, "You")
+                    backend.syncXp(xp, backend.savedDisplayName())
                 }
             }
         }
@@ -225,7 +225,7 @@ class RotRunRepository(context: Context) {
         }
     }
 
-    fun advance() = update { com.ahmed.rotrun.logic.ShortOnboarding.advance(it) }
+    fun advance() = update { com.ahmed.rotrun.logic.ShortOnboarding.advance(it, backend.signedIn) }
 
     fun back() = update { com.ahmed.rotrun.logic.ShortOnboarding.back(it) }
 

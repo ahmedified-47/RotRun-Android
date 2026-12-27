@@ -10,12 +10,14 @@ import org.junit.Test
 
 class ShortOnboardingTest {
     @Test
-    fun shortFlowIsFourStepsAndFinishesWithDefaults() {
-        assertEquals(4, ShortOnboardingStep.entries.size)
+    fun shortFlowAsksForNameAndPhotoThenFinishesWithDefaults() {
+        assertEquals(5, ShortOnboardingStep.entries.size)
         var state = freshState()
         assertEquals(0, state.onboardingStep)
         assertFalse(state.onboardingCompleted)
-        state = ShortOnboarding.advance(state)
+        state = ShortOnboarding.advance(state, signedIn = true)
+        assertEquals(ShortOnboardingStep.Profile.raw, state.onboardingStep)
+        state = ShortOnboarding.advance(state, signedIn = true)
         assertEquals(ShortOnboardingStep.Permissions.raw, state.onboardingStep)
         state = ShortOnboarding.advance(state)
         assertEquals(ShortOnboardingStep.Setup.raw, state.onboardingStep)
@@ -41,6 +43,8 @@ class ShortOnboardingTest {
         assertEquals(0, unfinished.onboardingStep)
         val midShort = ShortOnboardingStep.migrate(freshState().copy(onboardingStep = 2))
         assertEquals(2, midShort.onboardingStep)
+        val skipped = ShortOnboarding.advance(freshState(), signedIn = false)
+        assertEquals(ShortOnboardingStep.Permissions.raw, skipped.onboardingStep)
     }
 
     @Test
@@ -52,6 +56,8 @@ class ShortOnboardingTest {
     fun backStaysInsideTheShortFlow() {
         val setup = freshState().copy(onboardingStep = ShortOnboardingStep.Setup.raw)
         assertEquals(ShortOnboardingStep.Permissions.raw, ShortOnboarding.back(setup).onboardingStep)
+        val permissions = freshState().copy(onboardingStep = ShortOnboardingStep.Permissions.raw)
+        assertEquals(ShortOnboardingStep.Profile.raw, ShortOnboarding.back(permissions).onboardingStep)
         assertEquals(0, ShortOnboarding.back(freshState()).onboardingStep)
     }
 }

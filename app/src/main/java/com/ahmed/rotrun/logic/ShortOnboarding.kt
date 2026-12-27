@@ -3,12 +3,13 @@ package com.ahmed.rotrun.logic
 import com.ahmed.rotrun.data.SavedState
 import com.ahmed.rotrun.data.freshState
 
-/** The short beta signup. Four screens, no quiz, no onboarding paywall. */
+/** The short beta signup. Name and photo are asked once, after sign-in. No quiz, no onboarding paywall. */
 enum class ShortOnboardingStep(val raw: Int) {
     Welcome(0),
-    Permissions(1),
-    Setup(2),
-    Ready(3),
+    Profile(1),
+    Permissions(2),
+    Setup(3),
+    Ready(4),
     ;
 
     fun progress(): Float = (raw + 1) / entries.size.toFloat()
@@ -29,11 +30,13 @@ object ShortOnboarding {
     /** Beta onboarding shows the free-limit message and does not open the paywall. */
     fun freeLimitOpensPaywall(): Boolean = false
 
-    fun advance(state: SavedState): SavedState {
+    fun advance(state: SavedState, signedIn: Boolean = true): SavedState {
         if (state.onboardingCompleted) return state
         val step = ShortOnboardingStep.fromRaw(state.onboardingStep)
         if (step == ShortOnboardingStep.Ready) return finish(state)
-        return state.copy(onboardingStep = step.raw + 1)
+        var next = step.raw + 1
+        if (next == ShortOnboardingStep.Profile.raw && !signedIn) next = ShortOnboardingStep.Permissions.raw
+        return state.copy(onboardingStep = next)
     }
 
     fun back(state: SavedState): SavedState {

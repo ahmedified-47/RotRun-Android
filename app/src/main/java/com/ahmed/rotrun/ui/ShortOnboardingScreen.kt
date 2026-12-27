@@ -6,8 +6,17 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.graphics.BitmapFactory
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,7 +59,12 @@ import com.ahmed.rotrun.data.DeviceAccessReader
 import com.ahmed.rotrun.data.RotRunRepository
 import com.ahmed.rotrun.logic.BlockRules
 import com.ahmed.rotrun.logic.BrainHealthLevel
+import com.ahmed.rotrun.logic.ProfilePhoto
 import com.ahmed.rotrun.logic.ShortOnboardingStep
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ShortOnboardingScreen(repo: RotRunRepository) {
@@ -83,7 +97,7 @@ fun ShortOnboardingScreen(repo: RotRunRepository) {
             Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(chrome.line)) {
                 Box(Modifier.fillMaxWidth(step.progress()).height(6.dp).clip(CircleShape).background(chrome.blue))
             }
-            Text("${step.raw + 1}/4", color = chrome.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("${step.raw + 1}/${ShortOnboardingStep.entries.size}", color = chrome.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
         Column(
             Modifier.weight(1f).fillMaxWidth().padding(horizontal = 22.dp),
@@ -125,6 +139,9 @@ fun ShortOnboardingScreen(repo: RotRunRepository) {
                     }
                     signNote?.let { Text(it, color = chrome.danger, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
                     Spacer(Modifier.height(16.dp))
+                }
+                ShortOnboardingStep.Profile -> {
+                    SignupProfileStep(repo) { repo.advance() }
                 }
                 ShortOnboardingStep.Permissions -> {
                     Text("Allow RotRun to help", color = chrome.ink, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
@@ -232,6 +249,90 @@ fun ShortOnboardingScreen(repo: RotRunRepository) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SignupProfileStep(repo: RotRunRepository, onSaved: () -> Unit) {
+    val context = LocalContext.current
+    val chrome = rot()
+    var given by remember { mutableStateOf(repo.backend.savedGivenName()) }
+    var family by remember { mutableStateOf(repo.backend.savedFamilyName()) }
+    var jpeg by remember { mutableStateOf<ByteArray?>(null) }
+    var preview by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+        val packed = bytes?.let { ProfilePhoto.jpegBytes(it) }
+        if (packed == null) {
+            message = "That photo couldn't be read, or it is still over 2 MB."
+        } else {
+            jpeg = packed
+            preview = BitmapFactory.decodeByteArray(packed, 0, packed.size)
+            message = null
+        }
+    }
+    val board = ProfilePhoto.composedName(given, family)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Your name on the board", color = chrome.ink, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+        Text(
+            if (board != null) "Shown as your first name and last initial, like $board. You can change it later on the leaderboard."
+            else "Add your name and a photo. They show on the leaderboard. You can change them later by tapping your row.",
+            color = chrome.muted,
+            fontSize = 15.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
+        )
+        Box(
+            Modifier.size(120.dp).clip(CircleShape).background(chrome.inset).clickable {
+                pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            val local = preview
+            if (local != null) {
+                Image(local.asImageBitmap(), contentDescription = "Your photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                Text("Add photo", color = chrome.muted, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Text("FIRST NAME", color = chrome.muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(top = 18.dp))
+        BasicTextField(
+            value = given,
+            onValueChange = { given = it },
+            textStyle = TextStyle(color = chrome.ink, fontSize = 16.sp),
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(chrome.card).padding(14.dp),
+            decorationBox = { inner ->
+                if (given.isEmpty()) Text("First name", color = chrome.muted)
+                inner()
+            },
+        )
+        Text("LAST NAME", color = chrome.muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+        BasicTextField(
+            value = family,
+            onValueChange = { family = it },
+            textStyle = TextStyle(color = chrome.ink, fontSize = 16.sp),
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(chrome.card).padding(14.dp),
+            decorationBox = { inner ->
+                if (family.isEmpty()) Text("Last name", color = chrome.muted)
+                inner()
+            },
+        )
+        message?.let { Text(it, color = chrome.danger, modifier = Modifier.padding(top = 12.dp), textAlign = TextAlign.Center) }
+        Spacer(Modifier.height(16.dp))
+        PrimaryButton(if (saving) "Saving…" else "Continue", enabled = !saving && board != null) {
+            saving = true
+            CoroutineScope(Dispatchers.IO).launch {
+                val error = repo.backend.saveProfile(given, family, jpeg)
+                withContext(Dispatchers.Main) {
+                    saving = false
+                    if (error == null) onSaved() else message = error
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
     }
 }
 

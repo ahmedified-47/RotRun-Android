@@ -463,8 +463,13 @@ private fun RewardsPage(state: SavedState, repo: RotRunRepository, onBack: () ->
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(look.canvas), contentAlignment = Alignment.Center) {
-                    if (unlocked) AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(40.dp))
-                    else Icon(Icons.Default.Lock, contentDescription = "Locked", tint = Color.White)
+                    if (unlocked) {
+                        RotMascot(
+                            pose = homeSprite(RotEnergy.High, 0.0, reward.themeId),
+                            modifier = Modifier.size(40.dp),
+                            animated = false,
+                        )
+                    } else Icon(Icons.Default.Lock, contentDescription = "Locked", tint = Color.White)
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(look.title, color = if (unlocked) chrome.ink else chrome.muted, fontWeight = FontWeight.Bold, fontSize = 17.sp)

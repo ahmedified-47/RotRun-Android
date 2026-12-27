@@ -245,11 +245,20 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
             userId = id,
             day = Scoring.dayKey(),
             xp = xp,
-            displayName = name.ifBlank { "You" },
+            displayName = savedDisplayName().ifBlank { name }.ifBlank { "You" },
             minutes = minutes,
             level = level,
         )
         call("POST", "/rest/v1/daily_xp?on_conflict=user_id,day", body.toString(), accessToken(), "resolution=merge-duplicates,return=minimal")
+        savedAvatarUrl()?.let { avatar ->
+            call(
+                "PATCH",
+                "/rest/v1/daily_xp?user_id=eq.$id&day=eq.${Scoring.dayKey()}",
+                JSONObject().put("avatar_url", avatar).toString(),
+                accessToken(),
+                "return=minimal",
+            )
+        }
     }
 
     fun syncAccount(state: SavedState, allowPull: Boolean) {
@@ -426,7 +435,7 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
     fun leaderboardRows(): List<BoardPerson> {
         if (!signedIn) return emptyList()
         val day = Scoring.dayKey()
-        val response = call("GET", "/rest/v1/daily_xp?day=eq.$day&select=user_id,display_name,xp&order=xp.desc&limit=50", null, accessToken())
+        val response = call("GET", "/rest/v1/daily_xp?day=eq.$day&select=user_id,display_name,xp,avatar_url&order=xp.desc&limit=50", null, accessToken())
         val array = response.array ?: return emptyList()
         return buildList {
             for (index in 0 until array.length()) {
@@ -436,13 +445,111 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
                         userId = row.optString("user_id"),
                         name = row.optString("display_name", "Someone"),
                         xp = row.optInt("xp"),
+                        avatarUrl = FriendCameoPick.httpsAvatar(row.optString("avatar_url")),
                     ),
                 )
             }
         }
     }
 
-    data class BoardPerson(val userId: String, val name: String, val xp: Int)
+    data class BoardPerson(val userId: String, val name: String, val xp: Int, val avatarUrl: String? = null)
+
+    fun savedDisplayName(): String = session.getString("display_name", "").orEmpty()
+
+    fun savedAvatarUrl(): String? = session.getString("avatar_url", null)?.takeIf { it.startsWith("https://") }
+
+    fun saveProfile(givenName: String, familyName: String, jpeg: ByteArray?): String? {
+        val name = com.ahmed.rotrun.logic.ProfilePhoto.composedName(givenName, familyName)
+            ?: return "Enter your first and last name."
+        val id = userId ?: return "Sign in with Google first."
+        val token = accessToken()
+        if (token.isBlank()) return "Sign in with Google first."
+        var avatar = savedAvatarUrl()
+        if (jpeg != null) {
+            if (jpeg.size > com.ahmed.rotrun.logic.ProfilePhoto.maxJPEGBytes) return "That photo is still over 2 MB."
+            if (!uploadAvatar(jpeg, id, token)) return "The photo didn't upload. Try again, or skip the photo."
+            avatar = com.ahmed.rotrun.logic.ProfilePhoto.publicAvatarURL(BuildConfig.SUPABASE_URL, id)
+        }
+        val metadata = JSONObject().put("full_name", name)
+        if (!avatar.isNullOrBlank()) metadata.put("avatar_url", avatar)
+        call("PUT", "/auth/v1/user", JSONObject().put("data", metadata).toString(), token)
+        val nameWrite = call(
+            "PATCH",
+            "/rest/v1/daily_xp?user_id=eq.$id",
+            JSONObject().put("display_name", name).toString(),
+            token,
+            "return=minimal",
+        )
+        if (nameWrite.code !in 200..299) return "The name didn't save to the leaderboard."
+        call(
+            "PATCH",
+            "/rest/v1/profiles?user_id=eq.$id",
+            JSONObject().put("display_name", name).toString(),
+            token,
+            "return=minimal",
+        )
+        if (!avatar.isNullOrBlank()) {
+            call(
+                "PATCH",
+                "/rest/v1/daily_xp?user_id=eq.$id",
+                JSONObject().put("avatar_url", avatar).toString(),
+                token,
+                "return=minimal",
+            )
+        }
+        session.edit()
+            .putString("display_name", name)
+            .putString("given_name", givenName.trim())
+            .putString("family_name", familyName.trim())
+            .putString("avatar_url", avatar)
+            .apply()
+        return null
+    }
+
+    fun savedGivenName(): String = session.getString("given_name", "").orEmpty()
+
+    fun savedFamilyName(): String = session.getString("family_name", "").orEmpty()
+
+    fun rememberRemoteProfile() {
+        val id = userId ?: return
+        val token = accessToken()
+        if (token.isBlank()) return
+        val response = call(
+            "GET",
+            "/rest/v1/daily_xp?user_id=eq.$id&select=display_name,avatar_url&order=day.desc&limit=8",
+            null,
+            token,
+        )
+        val array = response.array ?: return
+        for (index in 0 until array.length()) {
+            val row = array.optJSONObject(index) ?: continue
+            val name = com.ahmed.rotrun.logic.ProfilePhoto.boardName(row.optString("display_name"))
+            val avatar = FriendCameoPick.httpsAvatar(row.optString("avatar_url"))
+            if (name != null || avatar != null) {
+                val edit = session.edit()
+                if (name != null && savedDisplayName().isBlank()) edit.putString("display_name", name)
+                if (avatar != null && savedAvatarUrl() == null) edit.putString("avatar_url", avatar)
+                edit.apply()
+                return
+            }
+        }
+    }
+
+    private fun uploadAvatar(jpeg: ByteArray, userID: String, token: String): Boolean {
+        val key = BuildConfig.SUPABASE_PUBLISHABLE_KEY
+        if (key.isBlank()) return false
+        val body = jpeg.toRequestBody("image/jpeg".toMediaType())
+        val request = Request.Builder()
+            .url(BuildConfig.SUPABASE_URL + "/storage/v1/object/avatars/$userID.jpg")
+            .header("apikey", key)
+            .header("Authorization", "Bearer $token")
+            .header("x-upsert", "true")
+            .post(body)
+            .build()
+        return runCatching {
+            http.newCall(request).execute().use { it.code in 200..299 }
+        }.getOrDefault(false)
+    }
 
     /** Signed-in user's friendships, invite code, and accepted friends' today XP. Null when the read fails. */
     fun loadFriendGraph(): FriendGraph? {
