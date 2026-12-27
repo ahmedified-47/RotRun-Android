@@ -162,7 +162,7 @@ class ScreenSnapshots {
         compose.onRoot().captureRoboImage("$out/talk-routines.png")
         compose.onNodeWithText("Add routine").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Save").performScrollTo()
+        compose.onNodeWithText("Cancel").performScrollTo()
         compose.onRoot().captureRoboImage("$out/talk-routine-editor.png")
     }
 

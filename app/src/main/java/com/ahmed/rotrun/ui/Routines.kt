@@ -7,17 +7,20 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,8 +29,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ahmed.rotrun.data.RoutineStore
@@ -116,11 +123,8 @@ fun RoutinesPage(
                 },
             )
         }
-        Text(
-            "Add routine",
-            color = chrome.blue,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp).clickable {
+        Box(
+            Modifier.padding(horizontal = 20.dp, vertical = 12.dp).fillMaxWidth().height(56.dp).clip(CircleShape).background(BlockInk.Blue).clickable {
                 editing = RotRoutine(
                     title = "Check in",
                     message = "Hey. Put the phone down for a minute.",
@@ -131,7 +135,10 @@ fun RoutinesPage(
                     onceDay = Scoring.dayKey(),
                 )
             },
-        )
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("Add routine", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+        }
     }
 }
 
@@ -150,59 +157,110 @@ private fun RoutineEditor(
     var repeat by remember { mutableStateOf(initial.repeatKind) }
     var onceDay by remember { mutableStateOf(initial.onceDay ?: Scoring.dayKey()) }
     var days by remember { mutableStateOf(initial.weekdays.toSet()) }
+    val field = if (chrome.dark) chrome.inset else Color(0xFFF4F4F6)
     Column(
-        modifier.padding(20.dp),
+        modifier.padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("‹ Routines", color = chrome.blue, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onDismiss))
-        Text("Routine", color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 22.sp)
-        TextField(title, { title = it }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
-        TextField(message, { message = it }, label = { Text("What Rot should say") }, modifier = Modifier.fillMaxWidth())
+        Text("‹ Routines", color = chrome.blue, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onDismiss).padding(vertical = 4.dp))
+        Text("Routine", color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 32.sp)
+        Text("Title", color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
+        RoutineField(title, { title = it }, "Title", field)
+        Text("What Rot should say", color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
+        RoutineField(message, { message = it }, "What Rot should say", field)
+        Text("Time", color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextField(hour, { hour = it.filter(Char::isDigit).take(2) }, label = { Text("Hour") }, modifier = Modifier.weight(1f))
-            TextField(minute, { minute = it.filter(Char::isDigit).take(2) }, label = { Text("Minute") }, modifier = Modifier.weight(1f))
+            RoutineField(hour, { hour = it.filter(Char::isDigit).take(2) }, "Hour", field, Modifier.weight(1f))
+            RoutineField(minute, { minute = it.filter(Char::isDigit).take(2) }, "Minute", field, Modifier.weight(1f))
         }
+        Text("Repeat", color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
         RotRoutineRepeat.entries.forEach { kind ->
+            val selected = repeat == kind
             Text(
                 kind.title,
-                color = if (repeat == kind) chrome.blue else chrome.ink,
+                color = if (selected) Color.White else chrome.ink,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable { repeat = kind }.padding(vertical = 4.dp),
+                fontSize = 16.sp,
+                modifier = Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(if (selected) BlockInk.Blue else chrome.card)
+                    .clickable { repeat = kind }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
             )
         }
         if (repeat == RotRoutineRepeat.Custom) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 (1..7).forEach { day ->
                     val on = day in days
                     Text(
                         RotRoutine.weekdayName(day),
-                        color = if (on) chrome.blue else chrome.muted,
+                        color = if (on) Color.White else chrome.ink,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable { days = if (on) days - day else days + day }.padding(4.dp),
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f)
+                            .clip(CircleShape)
+                            .background(if (on) BlockInk.Blue else chrome.card)
+                            .clickable { days = if (on) days - day else days + day }
+                            .padding(vertical = 10.dp),
                     )
                 }
             }
         }
         if (repeat == RotRoutineRepeat.Once) {
-            TextField(onceDay, { onceDay = it }, label = { Text("Day yyyy-MM-dd") }, modifier = Modifier.fillMaxWidth())
+            Text("Day", color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
+            RoutineField(onceDay, { onceDay = it }, "yyyy-MM-dd", field)
         }
-        Text("Save", color = chrome.blue, fontWeight = FontWeight.Bold, modifier = Modifier.clickable {
-            val parsedHour = hour.toIntOrNull()?.coerceIn(0, 23) ?: return@clickable
-            val parsedMinute = minute.toIntOrNull()?.coerceIn(0, 59) ?: return@clickable
-            if (title.isBlank()) return@clickable
-            onSave(
-                initial.copy(
-                    title = title.trim(),
-                    message = RotRoutineChat.rotLine(message),
-                    hour = parsedHour,
-                    minute = parsedMinute,
-                    repeatKind = repeat,
-                    weekdays = days.sorted(),
-                    onceDay = onceDay,
-                    enabled = true,
-                ),
-            )
-        }.padding(vertical = 8.dp))
-        Text("Cancel", color = chrome.muted, modifier = Modifier.clickable(onClick = onDismiss).padding(vertical = 4.dp))
+        Box(
+            Modifier.padding(top = 8.dp).fillMaxWidth().height(56.dp).clip(CircleShape).background(BlockInk.Blue).clickable {
+                val parsedHour = hour.toIntOrNull()?.coerceIn(0, 23) ?: return@clickable
+                val parsedMinute = minute.toIntOrNull()?.coerceIn(0, 59) ?: return@clickable
+                if (title.isBlank()) return@clickable
+                onSave(
+                    initial.copy(
+                        title = title.trim(),
+                        message = RotRoutineChat.rotLine(message),
+                        hour = parsedHour,
+                        minute = parsedMinute,
+                        repeatKind = repeat,
+                        weekdays = days.sorted(),
+                        onceDay = onceDay,
+                        enabled = true,
+                    ),
+                )
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("Save", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+        }
+        Box(
+            Modifier.fillMaxWidth().height(56.dp).clip(CircleShape).background(chrome.card).clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("Cancel", color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+        }
     }
+}
+
+@Composable
+private fun RoutineField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    field: Color,
+    modifier: Modifier = Modifier,
+) {
+    val chrome = rot()
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        textStyle = TextStyle(color = chrome.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium),
+        cursorBrush = SolidColor(chrome.blue),
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(field).padding(horizontal = 16.dp, vertical = 16.dp),
+        decorationBox = { inner ->
+            if (value.isEmpty()) Text(placeholder, color = chrome.muted, fontSize = 16.sp)
+            inner()
+        },
+    )
 }
