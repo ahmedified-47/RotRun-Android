@@ -225,6 +225,23 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
         remember("assistant", text)
     }
 
+    /** Rot's own first line. Not a user message, and not sent to the server. */
+    fun seedGreetingIfNeeded() {
+        if (turns().isNotEmpty()) return
+        noteFromRot("Hey, how are you? How can I help you?")
+    }
+
+    /** Lets a layout capture open the signed-in chat without a Google account. */
+    internal fun prepareChatPreview() {
+        session.edit()
+            .putString("access", "preview")
+            .putLong("expires", System.currentTimeMillis() + 86_400_000L)
+            .putString("user_id", "preview-user")
+            .putBoolean("ai_consent", true)
+            .putString("ai_consent_user", "preview-user")
+            .apply()
+    }
+
     fun noteFromUser(text: String) {
         if (text.isBlank()) return
         remember("user", text)

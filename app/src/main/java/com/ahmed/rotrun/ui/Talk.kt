@@ -10,12 +10,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -30,7 +32,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material3.Icon
@@ -38,7 +40,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -71,6 +74,11 @@ private val promptIdeas = listOf(
     "Help me put the phone down",
 )
 
+private val ChatCallGreen = Color(0xFF89EB9C)
+private val ChatPillDark = Color(0xFF3A4936)
+private val ChatCardDark = Color(0xFF1C1C1D)
+private val ChatSendIdle = Color(0xFF48484A)
+
 @Composable
 fun TalkSheet(repo: RotRunRepository, onClose: () -> Unit) {
     val context = LocalContext.current
@@ -87,8 +95,13 @@ fun TalkSheet(repo: RotRunRepository, onClose: () -> Unit) {
         else startVoice(repo) { note = it }
     }
     val chrome = rot()
-    val meadow = Melt.Meadow
-    val usage by repo.usage.collectAsState()
+    val look = chatLook(chrome)
+    LaunchedEffect(signedIn, needsConsent) {
+        if (signedIn && !needsConsent) {
+            repo.backend.seedGreetingIfNeeded()
+            turns = repo.backend.turns()
+        }
+    }
     fun send(message: String) {
         val text = message.trim()
         if (text.isEmpty() || busy) return
@@ -131,54 +144,21 @@ fun TalkSheet(repo: RotRunRepository, onClose: () -> Unit) {
     CompositionLocalProvider(LocalContentColor provides chrome.ink) {
         Column(
             Modifier.fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(chrome.page, meadow.copy(alpha = if (chrome.dark) 0.28f else 0.18f), chrome.page),
-                    ),
-                )
+                .background(look.canvas)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .imePadding(),
         ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Close",
-                    tint = chrome.blue,
-                    modifier = Modifier.size(40.dp).clip(CircleShape).clickable {
-                        repo.backend.stopVoice()
-                        onClose()
-                    }.padding(8.dp),
-                )
-                Text(
-                    "Routines",
-                    color = chrome.blue,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clickable { routinesOpen = true }.padding(horizontal = 8.dp, vertical = 8.dp),
-                )
-                Spacer(Modifier.weight(1f))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("🧠", fontSize = 16.sp)
-                    Image(painterResource(R.drawable.rot_wave_happy), contentDescription = "Rot", modifier = Modifier.size(28.dp))
-                    Text("Rot", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                }
-                Spacer(Modifier.weight(1f))
-                if (signedIn && !needsConsent) {
-                    Icon(
-                        Icons.Default.Call,
-                        contentDescription = "Call Rot",
-                        tint = Color.White,
-                        modifier = Modifier.size(36.dp).clip(CircleShape).background(chrome.green).clickable {
-                            mic.launch(Manifest.permission.RECORD_AUDIO)
-                        }.padding(8.dp),
-                    )
-                } else {
-                    Spacer(Modifier.width(36.dp))
-                }
-            }
+            TalkTopBar(
+                look = look,
+                showCall = signedIn && !needsConsent,
+                onClose = {
+                    repo.backend.stopVoice()
+                    onClose()
+                },
+                onRoutines = { routinesOpen = true },
+                onCall = { mic.launch(Manifest.permission.RECORD_AUDIO) },
+            )
             if (routinesOpen) {
                 RoutinesPage { routinesOpen = false; turns = repo.backend.turns() }
                 return@Column
@@ -238,33 +218,48 @@ fun TalkSheet(repo: RotRunRepository, onClose: () -> Unit) {
                     note?.let { Text(it, color = chrome.danger, modifier = Modifier.padding(top = 12.dp)) }
                 }
             } else {
-                BrainHeader(usage.offenders)
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                    if (turns.isEmpty()) {
-                        Text("Ask Rot anything", color = chrome.muted, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp, bottom = 10.dp))
-                        promptIdeas.forEach { prompt ->
+                BrainHeader(look)
+                val showSuggestions = turns.none { it.first == "user" }
+                BoxWithConstraints(Modifier.weight(1f)) {
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .heightIn(min = maxHeight)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.Bottom,
+                    ) {
+                        if (showSuggestions) {
                             Text(
-                                prompt,
-                                color = chrome.ink,
-                                fontWeight = FontWeight.Medium,
+                                "Ask Rot anything",
+                                color = chrome.muted,
+                                fontWeight = FontWeight.SemiBold,
                                 fontSize = 15.sp,
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(chrome.card)
-                                    .border(1.dp, meadow.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
-                                    .clickable(enabled = !busy) { send(prompt) }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                modifier = Modifier.padding(top = 8.dp, bottom = 10.dp),
                             )
+                            promptIdeas.forEach { prompt ->
+                                Text(
+                                    prompt,
+                                    color = chrome.ink,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 15.sp,
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(look.card)
+                                        .border(1.dp, Melt.Meadow.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                                        .clickable(enabled = !busy) { send(prompt) }
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                )
+                            }
                         }
+                        turns.forEach { (role, content) ->
+                            TurnBubble(user = role == "user", content = content, look = look)
+                        }
+                        Spacer(Modifier.height(12.dp))
                     }
-                    turns.forEach { (role, content) ->
-                        TurnBubble(user = role == "user", content = content)
-                    }
-                    Spacer(Modifier.height(12.dp))
                 }
                 note?.let { Text(it, color = Melt.House, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
                 Row(
-                    Modifier.fillMaxWidth().background(chrome.card.copy(alpha = 0.92f)).padding(horizontal = 12.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -273,8 +268,8 @@ fun TalkSheet(repo: RotRunRepository, onClose: () -> Unit) {
                         onValueChange = { draft = it },
                         modifier = Modifier.weight(1f)
                             .clip(RoundedCornerShape(22.dp))
-                            .background(chrome.card)
-                            .border(1.dp, meadow.copy(alpha = 0.4f), RoundedCornerShape(22.dp))
+                            .background(look.card)
+                            .border(1.dp, Melt.Meadow.copy(alpha = if (chrome.dark) 0.55f else 0.4f), RoundedCornerShape(22.dp))
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         textStyle = TextStyle(color = chrome.ink, fontSize = 16.sp),
                         cursorBrush = SolidColor(chrome.blue),
@@ -287,7 +282,7 @@ fun TalkSheet(repo: RotRunRepository, onClose: () -> Unit) {
                     )
                     val canSend = draft.trim().isNotEmpty() && !busy
                     Box(
-                        Modifier.size(40.dp).clip(CircleShape).background(if (canSend) Melt.MeadowDeep else chrome.pill).clickable(enabled = canSend) { send(draft) },
+                        Modifier.size(40.dp).clip(CircleShape).background(if (canSend) Melt.MeadowDeep else ChatSendIdle).clickable(enabled = canSend) { send(draft) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(Icons.Default.ArrowUpward, contentDescription = "Send", tint = Color.White, modifier = Modifier.size(18.dp))
@@ -298,17 +293,116 @@ fun TalkSheet(repo: RotRunRepository, onClose: () -> Unit) {
     }
 }
 
+private data class ChatLook(
+    val canvas: Brush,
+    val card: Color,
+    val pill: Color,
+    val pillInk: Color,
+)
+
 @Composable
-private fun BrainHeader(offenders: List<com.ahmed.rotrun.data.Offender>) {
+private fun chatLook(chrome: RotChrome): ChatLook {
+    return if (chrome.dark) {
+        ChatLook(
+            canvas = Brush.verticalGradient(
+                listOf(Color(0xFF212C1D), Color(0xFF0B100A), Color.Black, Color.Black),
+            ),
+            card = ChatCardDark,
+            pill = ChatPillDark,
+            pillInk = Color.White,
+        )
+    } else {
+        ChatLook(
+            canvas = Brush.verticalGradient(
+                listOf(Melt.Meadow.copy(alpha = 0.18f), chrome.page, chrome.page),
+            ),
+            card = chrome.card,
+            pill = Color(0xFFE5E5EA),
+            pillInk = chrome.ink,
+        )
+    }
+}
+
+@Composable
+private fun TalkTopBar(
+    look: ChatLook,
+    showCall: Boolean,
+    onClose: () -> Unit,
+    onRoutines: () -> Unit,
+    onCall: () -> Unit,
+) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Row(
+            Modifier.align(Alignment.CenterStart),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                Modifier.size(36.dp).clip(CircleShape).background(look.pill).clickable(onClick = onClose),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = "Close",
+                    tint = look.pillInk,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            Text(
+                "Routines",
+                color = look.pillInk,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp,
+                modifier = Modifier.clip(RoundedCornerShape(18.dp))
+                    .background(look.pill)
+                    .clickable(onClick = onRoutines)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+            )
+        }
+        Row(
+            Modifier.align(Alignment.Center),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            PinkBrain(18.dp)
+            Image(
+                painterResource(R.drawable.rot_wave_happy),
+                contentDescription = "Rot",
+                modifier = Modifier.size(28.dp),
+                contentScale = ContentScale.Fit,
+            )
+            Text("Rot", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        }
+        if (showCall) {
+            Box(
+                Modifier.align(Alignment.CenterEnd).size(40.dp).clip(CircleShape).background(ChatCallGreen).clickable(onClick = onCall),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Default.Call, contentDescription = "Call Rot", tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+        } else {
+            Spacer(Modifier.align(Alignment.CenterEnd).width(40.dp))
+        }
+    }
+}
+
+@Composable
+private fun PinkBrain(size: androidx.compose.ui.unit.Dp) {
+    Image(
+        painterResource(R.drawable.rot_brain_pink),
+        contentDescription = "Brain",
+        modifier = Modifier.size(size),
+        contentScale = ContentScale.Fit,
+    )
+}
+
+@Composable
+private fun BrainHeader(look: ChatLook) {
     val chrome = rot()
-    val caption = offenders.take(3).takeIf { it.isNotEmpty() }?.joinToString(" · ") { offender ->
-        val minutes = (offender.seconds / 60).coerceAtLeast(0)
-        "${offender.label} ${minutes}m"
-    }?.let { "Today's biggest apps: $it" }
     Row(
         Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
-            .background(chrome.card)
+            .background(look.card)
             .border(1.dp, Melt.Meadow.copy(alpha = if (chrome.dark) 0.5f else 0.35f), RoundedCornerShape(22.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -317,17 +411,16 @@ private fun BrainHeader(offenders: List<com.ahmed.rotrun.data.Offender>) {
         Image(painterResource(R.drawable.rot_wave_happy), contentDescription = "Rot", modifier = Modifier.size(64.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("🧠", fontSize = 22.sp)
+                PinkBrain(22.dp)
                 Text("Rot", fontWeight = FontWeight.Bold, fontSize = 22.sp)
             }
             Text("Your brain", color = chrome.muted, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-            caption?.let { Text(it, color = chrome.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp)) }
         }
     }
 }
 
 @Composable
-private fun TurnBubble(user: Boolean, content: String) {
+private fun TurnBubble(user: Boolean, content: String, look: ChatLook) {
     val chrome = rot()
     Row(
         Modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -349,7 +442,7 @@ private fun TurnBubble(user: Boolean, content: String) {
             fontSize = 16.sp,
             modifier = Modifier.weight(1f, fill = false)
                 .clip(RoundedCornerShape(20.dp))
-                .background(if (user) chrome.blue else chrome.card)
+                .background(if (user) chrome.blue else look.card)
                 .then(if (user) Modifier else Modifier.border(1.dp, Melt.Meadow.copy(alpha = if (chrome.dark) 0.45f else 0.3f), RoundedCornerShape(20.dp)))
                 .padding(horizontal = 14.dp, vertical = 11.dp),
         )

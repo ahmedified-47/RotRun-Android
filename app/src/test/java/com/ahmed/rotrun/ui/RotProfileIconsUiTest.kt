@@ -43,6 +43,31 @@ class RotProfileIconsUiTest {
         compose.onNodeWithText("Sign in to chat").assertIsDisplayed()
         compose.onNodeWithText("Routines").assertIsDisplayed()
         compose.onNodeWithContentDescription("Close").assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("Brain").fetchSemanticsNodes().let { nodes ->
+            org.junit.Assert.assertTrue(nodes.isNotEmpty())
+        }
+    }
+
+    @Test
+    fun signedInTalkShowsIosGreetingAndSuggestions() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        context.getSharedPreferences("rotrun", android.content.Context.MODE_PRIVATE).edit().remove("chat.turns").apply()
+        val repo = RotRunRepository(context)
+        repo.backend.prepareChatPreview()
+        compose.setContent {
+            CompositionLocalProvider(LocalRotTime provides 0L) {
+                RotRunTheme { TalkSheet(repo) {} }
+            }
+        }
+        compose.onNodeWithText("Ask Rot anything").assertIsDisplayed()
+        compose.onNodeWithText("How's my brain today?").assertIsDisplayed()
+        compose.onNodeWithText("What should I do instead?").assertIsDisplayed()
+        compose.onNodeWithText("Help me put the phone down").assertIsDisplayed()
+        compose.onNodeWithText("Hey, how are you? How can I help you?").assertIsDisplayed()
+        compose.onNodeWithText("Your brain").assertIsDisplayed()
+        compose.onNodeWithText("Message Rot").assertIsDisplayed()
+        compose.onNodeWithText("Today's biggest apps:", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Call Rot").assertIsDisplayed()
     }
 
     @Test
