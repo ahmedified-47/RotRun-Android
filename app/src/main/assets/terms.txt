@@ -1,72 +1,80 @@
-Last updated: 12 September 2026
+Last updated: 28 December 2026
 
 Contact: rotrunsupport@gmail.com
 
 ## Acceptance
 
-These Terms of Service (“Terms”) govern your use of the RotRun Android app, including its widgets. By downloading or using RotRun, you agree to these Terms and to the Privacy Policy.
+These Terms of Service (“Terms”) govern your use of the RotRun iPhone and Android apps, including widgets and, on iPhone, Screen Time extensions. By downloading or using RotRun, you agree to these Terms and to the Privacy Policy.
 
 If you do not agree, do not use RotRun.
 
 ## The service
 
-RotRun provides digital-wellbeing tools (app blocking via Usage Access and Accessibility, Focus, Brick, Ask-my-brain interventions, Brain Health scoring, stats, widgets, and Rot chat). RotRun Premium is an optional subscription sold through Google Play. Core blocking, Focus, Brick, and Ask-my-brain remain available without a subscription, as described in the app. Voice is a Premium feature.
+RotRun provides digital-wellbeing tools: app blocking, Focus, Brick, Ask-my-brain interventions, Brain Health scoring, stats, widgets, Rot chat, and a Daily XP leaderboard. On iPhone, blocking uses Apple Screen Time. On Android, blocking uses Usage Access and Accessibility, with display over other apps as a fallback. On iPhone, Couch Reset can use the camera to count sit-ups.
 
-Features that depend on Android or Google (Usage Access, Accessibility, Google sign-in, Google Play Billing, camera, microphone) only work if the device provides them and you grant the required permissions. Those systems can delay, fail, or be limited by the device.
+RotRun Premium is optional. It is sold through the App Store on iPhone and Google Play on Android, as a monthly or yearly subscription or as a one-time Lifetime purchase. What stays available without Premium is described in the app.
 
-RotRun does not include sit-up counting, Couch Reset, or workout logging.
+Features that depend on Apple, Google, or the device (Screen Time, Usage Access, Accessibility, sign-in, payments, camera, microphone) only work if they are available and you grant the required permissions. Those systems can delay, fail, or be limited.
 
 ## Accounts
 
-RotRun creates an account when you sign in with Google from Talk to Brain. That account is how block lists, streak, Daily XP, and Rot chat stay with you. You are responsible for the Google account you use and for anyone who uses RotRun on your device.
+RotRun creates an account when you sign in with Apple on iPhone or with Google on Android. That account is how your profile, block lists, Daily XP, Rot chat, and friends stay with you. You are responsible for the Apple or Google account you use and for anyone who uses RotRun on your device.
+
+You can ask us to delete your account as described in the Privacy Policy and at Delete your account or data. Deleting the account does not cancel a subscription.
 
 ## User content
 
-You do not post public social content inside RotRun. Block lists and rules sync to your account when you are signed in, as described in the Privacy Policy. Chat messages you send to Rot are sent so Rot can reply.
+You do not post a public social feed inside RotRun. Your leaderboard name, profile photo, and Daily XP can be shown to other signed-in users. Accepted friends can see your first name, last initial, photo, and today’s Daily XP.
+
+Chat messages you send to Rot are sent so Rot can reply, as described in the Privacy Policy.
 
 If you email rotrunsupport@gmail.com, you grant us permission to use that correspondence to support you and improve RotRun. Do not send information you are not comfortable sharing with the developer.
 
-This Android build does not use Game Center, a Friends leaderboard, or leaderboard shares (receipts, ransom notes, audio slaps, or duels).
+Optional shares you send through the system share sheet or messages, such as a receipt, ransom note, audio slap, or duel, are sent by you to people you choose.
 
-## Subscriptions
+## Subscriptions and Lifetime
 
-RotRun Premium subscriptions are billed by Google Play. Plans (such as monthly and yearly) auto-renew unless you cancel at least 24 hours before the end of the current period. You can cancel or change plans in Manage Subscription inside RotRun or in your Google Play subscription settings. Prices are shown in Google Play and may vary by region.
+RotRun Premium subscriptions are billed by Apple on iPhone and by Google Play on Android. Monthly and yearly plans auto-renew unless you cancel at least 24 hours before the end of the current period. A free trial may be offered where the store shows one. After a trial, the subscription renews at the price shown unless you cancel before the trial ends.
 
-Restoring purchases uses Google Play. Refunds, if any, are handled by Google under Play rules.
+Lifetime is a one-time purchase and does not renew.
 
-## Health, exercise, and Brain Health
+You can cancel or change a subscription in the App Store or Google Play subscription settings, or from Manage Subscription in the app where that control is shown. Prices are shown by the App Store or Google Play and may vary by region.
 
-RotRun is a consumer wellbeing app, not a medical device. Brain Health, XP, and similar scores are gamified estimates based on screen time and Focus. They are not medical, psychiatric, or diagnostic advice.
+Restoring purchases uses Apple or Google Play. Refunds, if any, are handled by Apple or Google under their rules.
 
-RotRun on Android does not count sit-ups, log runs, or write workouts.
+## Brain Health and Couch Reset
+
+RotRun is a consumer wellbeing app, not a medical device. Brain Health, XP, and similar scores are gamified estimates based on screen time and related activity. They are not medical, psychiatric, or diagnostic advice.
+
+On iPhone, Couch Reset can ask you to do sit-ups. Sit-ups and other physical activity can cause injury. You are responsible for deciding whether that activity is appropriate for you. Use the camera in a safe space. RotRun does not guarantee accurate rep counts.
 
 ## App blocking and your responsibility
 
-You choose which apps to block. Blocking can hide or delay access to apps you may need (messages, maps, work tools, or others). You are responsible for your block lists, excluded apps, and for keeping access to anything you consider essential, including emergency communications.
+You choose which apps and categories to block. Blocking can hide or delay access to apps you may need (messages, maps, work tools, or others). You are responsible for your block lists, excluded apps, and for keeping access to anything you consider essential, including emergency communications.
 
-RotRun is not a parental-control product with a separate child account. The person who turns on Usage Access and Accessibility on the device controls blocking.
+RotRun is not a parental-control product with a separate child account. The person who authorizes Screen Time on iPhone, or Usage Access and Accessibility on Android, controls blocking.
 
 ## Acceptable use
 
-You agree not to misuse RotRun, interfere with blocking or other users, attempt to reverse-engineer the app except where allowed by law, or use RotRun in any way that is unlawful.
+You agree not to misuse RotRun, interfere with blocking or other users, attempt to reverse-engineer the app except where allowed by law, or use RotRun in any way that is unlawful. Friend requests and leaderboard use must not be used to harass other people.
 
 ## Disclaimers
 
-RotRun is provided “as is” and “as available.” To the fullest extent permitted by law, we disclaim warranties of merchantability, fitness for a particular purpose, and non-infringement. We do not warrant that blocking, notifications, chat, or the Daily XP leaderboard will be uninterrupted, timely, or error-free.
+RotRun is provided “as is” and “as available.” To the fullest extent permitted by law, we disclaim warranties of merchantability, fitness for a particular purpose, and non-infringement. We do not warrant that blocking, notifications, chat, voice, pose tracking, or leaderboards will be uninterrupted, timely, or error-free.
 
-Google, Android, and Google Play are Google’s. RotRun is not affiliated with or endorsed by Google except as an independent Play application.
+Apple, the App Store, Screen Time, and Game Center are Apple’s. Google, Android, and Google Play are Google’s. RotRun is not affiliated with or endorsed by Apple or Google except as an independent app.
 
 ## Limitation of liability
 
-To the fullest extent permitted by law, the developer of RotRun is not liable for indirect, incidental, special, consequential, or punitive damages, or for lost profits, data, or device access, arising from your use of RotRun — including missed messages or work because an app was blocked, or chat replies.
+To the fullest extent permitted by law, the developer of RotRun is not liable for indirect, incidental, special, consequential, or punitive damages, or for lost profits, data, or device access, arising from your use of RotRun, including missed messages or work because an app was blocked, chat replies, or inaccurate sit-up counts.
 
 Our total liability for any claim relating to RotRun will not exceed the amount you paid for RotRun Premium in the twelve months before the claim, or if you paid nothing, the minimum amount required by applicable law.
 
-Some places do not allow certain limitations. In those places, our liability is limited to the maximum extent permitted.
+Some places do not allow certain limitations. In those places, our liability is limited to the maximum extent permitted. If you are a consumer, mandatory consumer-protection laws in your country of residence still apply.
 
 ## Termination
 
-You may stop using RotRun at any time by deleting the app and cancelling any subscription with Google Play. We may stop offering RotRun or particular features. Provisions that should survive (including disclaimers, liability limits, and governing law) remain in effect.
+You may stop using RotRun at any time by deleting the app and cancelling any subscription with Apple or Google Play. We may stop offering RotRun or particular features. Provisions that should survive (including disclaimers, liability limits, and governing law) remain in effect.
 
 ## Governing law
 
@@ -76,7 +84,7 @@ If a court finds a part of these Terms unenforceable, the rest remains in effect
 
 ## Changes
 
-We may update these Terms. The “Last updated” date will change when a revised page is published. If you continue to use RotRun after an update, the new Terms apply. If you do not agree, stop using the app and cancel any subscription with Google Play.
+We may update these Terms. The “Last updated” date will change. If you continue to use RotRun after an update, the new Terms apply. If you do not agree, stop using the app and cancel any subscription with Apple or Google Play.
 
 ## Contact
 
