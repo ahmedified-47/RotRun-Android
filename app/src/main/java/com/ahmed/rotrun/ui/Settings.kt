@@ -107,7 +107,7 @@ fun SettingsScreen(state: SavedState, installed: List<TrackedApp>, repo: RotRunR
     }
     when (page) {
         "styles" -> StylesPage(state, repo) { page = "root" }
-        "routines" -> RoutinesPage(scrollIndependently = false) { page = "root" }
+        "routines" -> RoutinesPage(scrollIndependently = false, onBack = { page = "root" })
         "rewards" -> RewardsPage(state, repo) { page = "root" }
         "icon" -> IconPage(state, repo) { page = "root" }
         "support" -> SupportPage { page = it }

@@ -160,7 +160,10 @@ fun TalkSheet(repo: RotRunRepository, onClose: () -> Unit) {
                 onCall = { mic.launch(Manifest.permission.RECORD_AUDIO) },
             )
             if (routinesOpen) {
-                RoutinesPage { routinesOpen = false; turns = repo.backend.turns() }
+                RoutinesPage(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    routinesOpen = false
+                    turns = repo.backend.turns()
+                }
                 return@Column
             }
             if (!signedIn) {

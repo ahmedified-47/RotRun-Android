@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -37,7 +38,11 @@ import com.ahmed.rotrun.logic.Scoring
 import com.ahmed.rotrun.watch.RotRoutineAlarms
 
 @Composable
-fun RoutinesPage(scrollIndependently: Boolean = true, onBack: () -> Unit) {
+fun RoutinesPage(
+    scrollIndependently: Boolean = true,
+    modifier: Modifier = Modifier,
+    onBack: () -> Unit,
+) {
     val context = LocalContext.current
     val chrome = rot()
     var routines by remember { mutableStateOf(runCatching { RoutineStore.load(context) }.getOrDefault(emptyList())) }
@@ -52,7 +57,24 @@ fun RoutinesPage(scrollIndependently: Boolean = true, onBack: () -> Unit) {
         }
     }
     val scroll = if (scrollIndependently) Modifier.verticalScroll(rememberScrollState()) else Modifier
-    Column(Modifier.fillMaxWidth().then(scroll).padding(bottom = 24.dp)) {
+    val fill = if (scrollIndependently) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
+    val draft = editing
+    if (draft != null) {
+        RoutineEditor(
+            draft,
+            modifier = modifier.then(fill).then(scroll),
+            onDismiss = { editing = null },
+            onSave = { saved ->
+                runCatching { RoutineStore.upsert(context, saved) }
+                requestNotify()
+                runCatching { RotRoutineAlarms.schedule(context, saved) }
+                reload()
+                editing = null
+            },
+        )
+        return
+    }
+    Column(modifier.then(fill).then(scroll).padding(bottom = 24.dp)) {
         Text("‹ Routines", color = chrome.blue, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp).clickable(onClick = onBack))
         Text("Routines", color = chrome.ink, fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp))
         Text(
@@ -111,23 +133,15 @@ fun RoutinesPage(scrollIndependently: Boolean = true, onBack: () -> Unit) {
             },
         )
     }
-    editing?.let { draft ->
-        RoutineEditor(
-            draft,
-            onDismiss = { editing = null },
-            onSave = { saved ->
-                runCatching { RoutineStore.upsert(context, saved) }
-                requestNotify()
-                runCatching { RotRoutineAlarms.schedule(context, saved) }
-                reload()
-                editing = null
-            },
-        )
-    }
 }
 
 @Composable
-private fun RoutineEditor(initial: RotRoutine, onDismiss: () -> Unit, onSave: (RotRoutine) -> Unit) {
+private fun RoutineEditor(
+    initial: RotRoutine,
+    modifier: Modifier = Modifier,
+    onDismiss: () -> Unit,
+    onSave: (RotRoutine) -> Unit,
+) {
     val chrome = rot()
     var title by remember { mutableStateOf(initial.title) }
     var message by remember { mutableStateOf(initial.message) }
@@ -136,7 +150,11 @@ private fun RoutineEditor(initial: RotRoutine, onDismiss: () -> Unit, onSave: (R
     var repeat by remember { mutableStateOf(initial.repeatKind) }
     var onceDay by remember { mutableStateOf(initial.onceDay ?: Scoring.dayKey()) }
     var days by remember { mutableStateOf(initial.weekdays.toSet()) }
-    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+        modifier.padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("‹ Routines", color = chrome.blue, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onDismiss))
         Text("Routine", color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 22.sp)
         TextField(title, { title = it }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
         TextField(message, { message = it }, label = { Text("What Rot should say") }, modifier = Modifier.fillMaxWidth())
@@ -184,7 +202,7 @@ private fun RoutineEditor(initial: RotRoutine, onDismiss: () -> Unit, onSave: (R
                     enabled = true,
                 ),
             )
-        })
-        Text("Cancel", color = chrome.muted, modifier = Modifier.clickable(onClick = onDismiss))
+        }.padding(vertical = 8.dp))
+        Text("Cancel", color = chrome.muted, modifier = Modifier.clickable(onClick = onDismiss).padding(vertical = 4.dp))
     }
 }

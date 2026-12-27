@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.ahmed.rotrun.data.AppList
 import com.ahmed.rotrun.data.Blocker
@@ -145,6 +146,24 @@ class ScreenSnapshots {
         val repo = RotRunRepository(context)
         repo.backend.prepareChatPreview()
         shot("talk-chat", time = 0L) { TalkSheet(repo) {} }
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-night-xxhdpi")
+    fun talkRoutines() {
+        val repo = RotRunRepository(ApplicationProvider.getApplicationContext())
+        compose.setContent {
+            CompositionLocalProvider(LocalRotTime provides 0L) {
+                RotRunTheme { TalkSheet(repo) {} }
+            }
+        }
+        compose.onNodeWithText("Routines").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("$out/talk-routines.png")
+        compose.onNodeWithText("Add routine").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Save").performScrollTo()
+        compose.onRoot().captureRoboImage("$out/talk-routine-editor.png")
     }
 
     @Test

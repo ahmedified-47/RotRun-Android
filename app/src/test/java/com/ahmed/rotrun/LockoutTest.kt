@@ -192,6 +192,9 @@ class LockoutTest {
         val next = RotRoutineSchedule.nextTrigger(routine, LocalDateTime.of(2026, 12, 26, 19, 0))
         assertTrue(next != null && next > 0L)
         assertEquals(null, RotRoutineChat.parse("hello rot"))
+        val bare = RotRoutineChat.parse("remind me 8pm to put the phone down", LocalDate.of(2026, 12, 26))
+        assertEquals(20, bare!!.hour)
+        assertEquals(0, bare.minute)
     }
 
     @Test

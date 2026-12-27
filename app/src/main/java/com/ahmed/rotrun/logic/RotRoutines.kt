@@ -106,8 +106,6 @@ object RotRoutineChat {
         if (suffix == "pm" && hour < 12) hour += 12
         if (suffix == "am" && hour == 12) hour = 0
         if (hour !in 0..23 || minute !in 0..59) return null
-        // A bare number with no am/pm and no "at" is too easy to confuse with a count.
-        if (suffix.isEmpty() && !lower.contains("at ")) return null
         return hour to minute
     }
 
