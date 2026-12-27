@@ -112,6 +112,7 @@ class RotRunRepository(context: Context) {
         billing.start()
         backend.restore()
         BlockScheduler.scheduleNext(app, _state.value)
+        com.ahmed.rotrun.watch.UpgradeReminders.sync(app, _state.value)
         com.ahmed.rotrun.watch.RefreshWork.enqueue(app)
         refreshAccess()
         refreshUsage()
@@ -145,6 +146,7 @@ class RotRunRepository(context: Context) {
         loadInstalled()
         billing.start()
         com.ahmed.rotrun.watch.RotRoutineAlarms.rescheduleAll(app)
+        com.ahmed.rotrun.watch.UpgradeReminders.sync(app, _state.value)
         refreshFriendCameo()
         com.ahmed.rotrun.watch.RotNudges.consider(app, this)
     }
@@ -200,6 +202,9 @@ class RotRunRepository(context: Context) {
         }
         publishWidget()
         WatchController.sync(app, next)
+        if (previous.premiumActive() != next.premiumActive()) {
+            com.ahmed.rotrun.watch.UpgradeReminders.sync(app, next)
+        }
         if (previous.appIcon != next.appIcon) LauncherIcons.apply(app, next.appIcon)
         if (previous.blockers != next.blockers || previous.appLists != next.appLists) {
             considerBatteryPrompt(next)

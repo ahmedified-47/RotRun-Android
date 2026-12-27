@@ -50,6 +50,9 @@ class MainActivity : ComponentActivity() {
             RotRunGraph.repo.ingestRoutine(routine)
             intent.removeExtra(com.ahmed.rotrun.watch.RotRoutineAlarms.EXTRA_MESSAGE)
         }
+        if (RotRunGraph.ready()) {
+            com.ahmed.rotrun.watch.UpgradeReminders.consumePaywallTap(intent, RotRunGraph.repo::requestPaywall)
+        }
         val uri = intent?.data ?: return
         if (uri.scheme != "rotrun") return
         val repo = RotRunGraph.repo

@@ -14,5 +14,6 @@ class BootReceiver : BroadcastReceiver() {
         BlockScheduler.scheduleNext(context, state)
         RefreshWork.enqueue(context)
         RotRoutineAlarms.rescheduleAll(context)
+        UpgradeReminders.sync(context, state)
     }
 }
