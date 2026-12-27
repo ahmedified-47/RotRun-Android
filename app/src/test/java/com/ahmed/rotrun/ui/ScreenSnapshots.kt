@@ -236,4 +236,26 @@ class ScreenSnapshots {
             EditListSheet(AppList("list.brainmelt", "RotRun Apps", apps), {}, {}, {}, {})
         }
     }
+
+    @Test
+    @Config(qualifiers = "w393dp-h1400dp-xxhdpi")
+    fun settingsAppIcon() {
+        val repo = RotRunRepository(ApplicationProvider.getApplicationContext())
+        compose.setContent {
+            CompositionLocalProvider(LocalRotTime provides 0L) {
+                RotRunTheme {
+                    Box(Modifier.fillMaxSize().background(rotPage()).verticalScroll(rememberScrollState())) {
+                        SettingsScreen(freshState().copy(streak = 7, theme = "Sunrise", appIcon = "Default"), emptyList(), repo)
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("App Icon").performScrollTo()
+        compose.onNodeWithText("App Icon").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("$out/settings-app-icon.png")
+    }
+
+    @Composable
+    private fun rotPage() = rot().page
 }

@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.ahmed.rotrun.data.RotRunRepository
 import com.ahmed.rotrun.data.freshState
@@ -89,6 +90,25 @@ class RotProfileIconsUiTest {
             org.junit.Assert.assertTrue(nodes.size >= 3)
         }
         compose.onNodeWithText("Upgrade reminders").assertDoesNotExist()
+    }
+
+    @Test
+    fun settingsAppIconRowOpensTheIconPickerWithoutCrashing() {
+        val repo = RotRunRepository(ApplicationProvider.getApplicationContext())
+        compose.setContent {
+            CompositionLocalProvider(LocalRotTime provides 0L) {
+                RotRunTheme {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        SettingsScreen(freshState().copy(streak = 3, theme = "Sunrise"), emptyList(), repo)
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("App Icon").performScrollTo()
+        compose.onNodeWithText("App Icon").performClick()
+        compose.onNodeWithText("Use any unlocked icon on your Home Screen.").assertIsDisplayed()
+        compose.onNodeWithText("Default").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Default").assertIsDisplayed()
     }
 
 }
