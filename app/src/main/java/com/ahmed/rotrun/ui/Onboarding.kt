@@ -1114,11 +1114,16 @@ private fun EnableRule(repo: RotRunRepository) {
         AlertDialog(
             onDismissRequest = { ask = false },
             title = { Text("Blocking access") },
-            text = { Text(stringResource(com.ahmed.rotrun.R.string.accessibility_disclosure)) },
+            text = { Text("RotRun uses Usage Access to see which app is open, and display over other apps to show your block screen.") },
             confirmButton = {
                 TextButton(onClick = {
                     ask = false
-                    runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                    runCatching {
+                        context.startActivity(
+                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${context.packageName}"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
                     repo.advance()
                 }) { Text("Open settings") }
             },

@@ -65,11 +65,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ahmed.rotrun.BuildConfig
-import com.ahmed.rotrun.R
 import com.ahmed.rotrun.icon.LauncherIcons
 import com.ahmed.rotrun.data.DeviceAccessReader
 import com.ahmed.rotrun.data.RotRunRepository
@@ -90,16 +88,14 @@ fun SettingsScreen(state: SavedState, installed: List<TrackedApp>, repo: RotRunR
     var page by rememberSaveable { mutableStateOf("root") }
     var plan by remember { mutableStateOf(state.productId ?: Products.YEARLY) }
     var authError by remember { mutableStateOf(false) }
-    var showDisclosure by remember { mutableStateOf(false) }
     val access by repo.access.collectAsState()
     val context = LocalContext.current
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         repo.refreshAccess()
     }
-    BackHandler(enabled = page != "root" || showDisclosure || authError) {
+    BackHandler(enabled = page != "root" || authError) {
         when {
             authError -> authError = false
-            showDisclosure -> showDisclosure = false
             page == "help" || page == "feedback" || page == "contact" || page == "subscription" -> page = "support"
             page == "plans" -> page = "subscription"
             else -> page = "root"
@@ -130,7 +126,6 @@ fun SettingsScreen(state: SavedState, installed: List<TrackedApp>, repo: RotRunR
             repo = repo,
             open = { page = it },
             onUsage = { DeviceAccessReader.open(context, DeviceAccessReader.usageIntent(context)) },
-            onAccessibility = { showDisclosure = true },
             onNotifications = {
                 if (Build.VERSION.SDK_INT >= 33 && !access.notifications) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
                 else DeviceAccessReader.open(context, DeviceAccessReader.notificationIntent(context))
@@ -141,21 +136,6 @@ fun SettingsScreen(state: SavedState, installed: List<TrackedApp>, repo: RotRunR
     }
     if (page == "brain") BrainHealthPage(state, repo) { page = "root" }
     if (page == "excluded") ExcludedPage(state, installed, repo) { page = "root" }
-    if (showDisclosure) {
-        AlertDialog(
-            onDismissRequest = { showDisclosure = false },
-            title = { Text("Accessibility") },
-            text = { Text(stringResource(R.string.accessibility_disclosure)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showDisclosure = false
-                    runCatching { context.startActivity(DeviceAccessReader.accessibilityIntent()) }
-                        .onFailure { authError = true }
-                }) { Text("Open settings") }
-            },
-            dismissButton = { TextButton(onClick = { showDisclosure = false }) { Text("Not now") } },
-        )
-    }
     if (authError) {
         AlertDialog(
             onDismissRequest = { authError = false },
@@ -173,7 +153,6 @@ private fun RootSettings(
     repo: RotRunRepository,
     open: (String) -> Unit,
     onUsage: () -> Unit,
-    onAccessibility: () -> Unit,
     onNotifications: () -> Unit,
     onOverlay: () -> Unit,
     onBattery: () -> Unit,
@@ -223,13 +202,9 @@ private fun RootSettings(
         CardGroup {
             PermissionRow("Usage Access", "Today’s screen time, pickups, and top apps.", access.usage, onUsage)
             Hairline()
-            PermissionRow("Accessibility", stringResource(R.string.accessibility_disclosure), access.accessibility, onAccessibility)
+            PermissionRow("Display over other apps", "Shows the Rot shield over apps you chose.", access.overlay, onOverlay)
             Hairline()
             PermissionRow("Notifications", "Rot’s notes, focus timer, and Ask my brain.", access.notifications, onNotifications)
-            if (!access.accessibility) {
-                Hairline()
-                PermissionRow("Display over other apps", "Fallback shield when Accessibility is off.", access.overlay, onOverlay)
-            }
             Hairline()
             PermissionRow("Battery", "Keep blocking after a restart and when RotRun is swiped away.", access.batteryUnrestricted, onBattery)
         }

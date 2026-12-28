@@ -10,7 +10,7 @@ import com.ahmed.rotrun.data.RotRunGraph
 import com.ahmed.rotrun.data.SavedState
 import java.time.ZonedDateTime
 
-/** Wakes the blocker at the next schedule edge. Accessibility still checks every app switch. */
+/** Wakes the blocker at the next schedule edge. The watch service still checks the foreground app. */
 object BlockScheduler {
     fun scheduleNext(context: Context, state: SavedState) {
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager

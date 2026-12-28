@@ -10,11 +10,11 @@ If you do not agree, do not use RotRun.
 
 ## The service
 
-RotRun provides digital-wellbeing tools: app blocking, Focus, Brick, Ask-my-brain interventions, Brain Health scoring, stats, widgets, Rot chat, and a Daily XP leaderboard. On iPhone, blocking uses Apple Screen Time. On Android, blocking uses Usage Access and Accessibility, with display over other apps as a fallback. On iPhone, Couch Reset can use the camera to count sit-ups.
+RotRun provides digital-wellbeing tools: app blocking, Focus, Brick, Ask-my-brain interventions, Brain Health scoring, stats, widgets, Rot chat, and a Daily XP leaderboard. On iPhone, blocking uses Apple Screen Time. On Android, blocking uses Usage Access and display over other apps. On iPhone, Couch Reset can use the camera to count sit-ups.
 
 RotRun Premium is optional. It is sold through the App Store on iPhone and Google Play on Android, as a monthly or yearly subscription or as a one-time Lifetime purchase. What stays available without Premium is described in the app.
 
-Features that depend on Apple, Google, or the device (Screen Time, Usage Access, Accessibility, sign-in, payments, camera, microphone) only work if they are available and you grant the required permissions. Those systems can delay, fail, or be limited.
+Features that depend on Apple, Google, or the device (Screen Time, Usage Access, display over other apps, sign-in, payments, camera, microphone) only work if they are available and you grant the required permissions. Those systems can delay, fail, or be limited.
 
 ## Accounts
 
@@ -52,7 +52,7 @@ On iPhone, Couch Reset can ask you to do sit-ups. Sit-ups and other physical act
 
 You choose which apps and categories to block. Blocking can hide or delay access to apps you may need (messages, maps, work tools, or others). You are responsible for your block lists, excluded apps, and for keeping access to anything you consider essential, including emergency communications.
 
-RotRun is not a parental-control product with a separate child account. The person who authorizes Screen Time on iPhone, or Usage Access and Accessibility on Android, controls blocking.
+RotRun is not a parental-control product with a separate child account. The person who authorizes Screen Time on iPhone, or Usage Access and display over other apps on Android, controls blocking.
 
 ## Acceptable use
 

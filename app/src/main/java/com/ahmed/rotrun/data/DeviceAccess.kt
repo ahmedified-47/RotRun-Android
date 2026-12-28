@@ -1,18 +1,15 @@
 package com.ahmed.rotrun.data
 
 import android.app.NotificationManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
-import com.ahmed.rotrun.watch.BlockAccessibilityService
 
 data class DeviceAccess(
     val usage: Boolean = false,
-    val accessibility: Boolean = false,
     val notifications: Boolean = false,
     val overlay: Boolean = false,
     val batteryUnrestricted: Boolean = false,
@@ -30,20 +27,10 @@ object DeviceAccessReader {
         val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         return DeviceAccess(
             usage = UsageReader.hasAccess(context),
-            accessibility = accessibilityEnabled(context),
             notifications = notifications,
             overlay = Settings.canDrawOverlays(context),
             batteryUnrestricted = power.isIgnoringBatteryOptimizations(context.packageName),
         )
-    }
-
-    fun accessibilityEnabled(context: Context): Boolean {
-        val enabled = Settings.Secure.getInt(context.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0) == 1
-        if (!enabled) return false
-        val services = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-            ?: return false
-        val expected = ComponentName(context, BlockAccessibilityService::class.java).flattenToString()
-        return services.split(':').any { it.equals(expected, ignoreCase = true) }
     }
 
     fun usageIntent(context: Context): Intent =
@@ -51,9 +38,6 @@ object DeviceAccessReader {
             data = Uri.parse("package:${context.packageName}")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-
-    fun accessibilityIntent(): Intent =
-        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     fun notificationIntent(context: Context): Intent =
         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {

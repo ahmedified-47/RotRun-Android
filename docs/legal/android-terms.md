@@ -16,9 +16,9 @@ If you do not agree, do not use RotRun.
 
 ## The service
 
-RotRun provides digital-wellbeing tools (app blocking via Usage Access and Accessibility, Focus, Brick, Ask-my-brain interventions, Brain Health scoring, stats, widgets, and Rot chat). RotRun Premium is an optional subscription sold through Google Play. Core blocking, Focus, Brick, and Ask-my-brain remain available without a subscription, as described in the app. Voice is a Premium feature.
+RotRun provides digital-wellbeing tools (app blocking via Usage Access and display over other apps, Focus, Brick, Ask-my-brain interventions, Brain Health scoring, stats, widgets, and Rot chat). RotRun Premium is an optional subscription sold through Google Play. Core blocking, Focus, Brick, and Ask-my-brain remain available without a subscription, as described in the app. Voice is a Premium feature.
 
-Features that depend on Android or Google (Usage Access, Accessibility, Google sign-in, Google Play Billing, camera, microphone) only work if the device provides them and you grant the required permissions. Those systems can delay, fail, or be limited by the device.
+Features that depend on Android or Google (Usage Access, display over other apps, Google sign-in, Google Play Billing, camera, microphone) only work if the device provides them and you grant the required permissions. Those systems can delay, fail, or be limited by the device.
 
 RotRun does not include sit-up counting, Couch Reset, or workout logging.
 
@@ -50,7 +50,7 @@ RotRun on Android does not count sit-ups, log runs, or write workouts.
 
 You choose which apps to block. Blocking can hide or delay access to apps you may need (messages, maps, work tools, or others). You are responsible for your block lists, excluded apps, and for keeping access to anything you consider essential, including emergency communications.
 
-RotRun is not a parental-control product with a separate child account. The person who turns on Usage Access and Accessibility on the device controls blocking.
+RotRun is not a parental-control product with a separate child account. The person who turns on Usage Access and display over other apps on the device controls blocking.
 
 ## Acceptable use
 

@@ -93,7 +93,6 @@ class InterventionActivity : ComponentActivity() {
         }
         if (packageName.isNotBlank()) {
             com.ahmed.rotrun.watch.ShieldSession.hold(packageName)
-            com.ahmed.rotrun.watch.BlockAccessibilityService.dismiss()
             com.ahmed.rotrun.watch.BlockWatchService.dismiss()
         }
         if (mode != "shield" && !RotRunGraph.repo.lockedOut()) RotRunGraph.repo.chargeAskBrain(token)
@@ -113,7 +112,6 @@ class InterventionActivity : ComponentActivity() {
                             }
                         } else {
                             com.ahmed.rotrun.watch.ShieldSession.markOpened(packageName)
-                            com.ahmed.rotrun.watch.BlockAccessibilityService.dismiss()
                             com.ahmed.rotrun.watch.BlockWatchService.dismiss()
                             packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
                                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -133,7 +131,6 @@ class InterventionActivity : ComponentActivity() {
         if (!com.ahmed.rotrun.watch.ShieldSession.openedInto(packageName)) {
             com.ahmed.rotrun.watch.ShieldSession.release()
         }
-        com.ahmed.rotrun.watch.BlockAccessibilityService.dismiss()
         com.ahmed.rotrun.watch.BlockWatchService.dismiss()
         super.onDestroy()
     }

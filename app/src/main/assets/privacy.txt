@@ -38,7 +38,7 @@ RotRun does not publish a public dashboard of your screen time, and it does not 
 
 On iPhone, blocking uses Apple Screen Time shields (Family Controls, Managed Settings, and Device Activity). Screen Time authorization may ask you to confirm with Face ID or your device passcode. RotRun does not receive biometric templates or Face ID data.
 
-On Android, blocking uses Usage Access, an Accessibility service, and display over other apps as a fallback when Accessibility is off. Usage Access provides today’s screen time, pickups, and top apps. Accessibility is used to see which app is in front and to show your block screen. It does not read what you type and does not record the screen. You can allow RotRun to ignore battery optimization so blocking keeps running after a restart and when the app is swiped away. Android block lists and rules sync to the account when you are signed in.
+On Android, blocking uses Usage Access and display over other apps. Usage Access provides today’s screen time, pickups, top apps, and which app is in front. Display over other apps shows your block screen over an app you chose. RotRun does not use an Accessibility service. You can allow RotRun to ignore battery optimization so blocking keeps running after a restart and when the app is swiped away. Android block lists and rules sync to the account when you are signed in.
 
 ## Leaderboard and friends
 
@@ -108,7 +108,7 @@ On-device RotRun data remains until you change settings, delete the app, or rese
 
 You can:
 
-- Turn off Screen Time, Camera, Microphone, or Speech Recognition for RotRun in iOS Settings, or Usage Access, Accessibility, display over other apps, battery optimization, Camera, or Microphone in Android Settings.
+- Turn off Screen Time, Camera, Microphone, or Speech Recognition for RotRun in iOS Settings, or Usage Access, display over other apps, battery optimization, Camera, or Microphone in Android Settings.
 
 - Use Forget memories in Rot chat.
 
@@ -124,7 +124,7 @@ Depending on where you live, you may have rights to access, correct, or delete p
 
 ## Children
 
-RotRun is not directed at children under 13, and we do not knowingly collect personal information from children under 13. Screen Time, Usage Access, and Accessibility are for the person who turns them on for the device. If you believe a child has sent us personal information, email rotrunsupport@gmail.com and we will delete it where reasonably possible.
+RotRun is not directed at children under 13, and we do not knowingly collect personal information from children under 13. Screen Time and Usage Access are for the person who turns them on for the device. If you believe a child has sent us personal information, email rotrunsupport@gmail.com and we will delete it where reasonably possible.
 
 ## Changes
 

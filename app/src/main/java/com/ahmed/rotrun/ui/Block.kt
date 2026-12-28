@@ -45,7 +45,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -134,7 +133,6 @@ fun BlockScreen(state: SavedState, installed: List<TrackedApp>, repo: RotRunRepo
     val ink = blockColors()
     val context = LocalContext.current
     val access by repo.access.collectAsState()
-    var disclose by remember { mutableStateOf(false) }
     var pickBrick by remember { mutableStateOf(false) }
     val brick = state.blockers.firstOrNull { it.id == "brick" }
     LaunchedEffect(editing?.id, editingList?.id, pickBrick) {
@@ -156,11 +154,11 @@ fun BlockScreen(state: SavedState, installed: List<TrackedApp>, repo: RotRunRepo
                 }.padding(horizontal = 14.dp, vertical = 9.dp),
             )
         }
-        val missing = !access.usage || !access.accessibility && !access.overlay
+        val missing = !access.usage || !access.overlay
         if (missing || !access.notifications || !access.batteryUnrestricted) {
             BlockingAccess(access, onUsage = {
                 DeviceAccessReader.open(context, DeviceAccessReader.usageIntent(context))
-            }, onAccessibility = { disclose = true }, onNotifications = {
+            }, onNotifications = {
                 DeviceAccessReader.open(context, DeviceAccessReader.notificationIntent(context))
             }, onOverlay = {
                 DeviceAccessReader.open(context, DeviceAccessReader.overlayIntent(context))
@@ -249,20 +247,6 @@ fun BlockScreen(state: SavedState, installed: List<TrackedApp>, repo: RotRunRepo
                 enabled = state.zeroLockout,
             ) { repo.setFocusRecovery(it) }
         }
-    }
-    if (disclose) {
-        AlertDialog(
-            onDismissRequest = { disclose = false },
-            title = { Text("Accessibility") },
-            text = { Text(stringResource(R.string.accessibility_disclosure)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    disclose = false
-                    DeviceAccessReader.open(context, DeviceAccessReader.accessibilityIntent())
-                }) { Text("Open settings") }
-            },
-            dismissButton = { TextButton(onClick = { disclose = false }) { Text("Not now") } },
-        )
     }
     if (pickBrick) {
         val current = brick ?: Blocker(id = "brick", name = "Brick Mode", mode = "allDay")
@@ -563,7 +547,6 @@ private fun PresetCard(preset: BlockerPreset, onClick: () -> Unit) {
 private fun BlockingAccess(
     access: DeviceAccess,
     onUsage: () -> Unit,
-    onAccessibility: () -> Unit,
     onNotifications: () -> Unit,
     onOverlay: () -> Unit,
     onBattery: () -> Unit,
@@ -572,11 +555,9 @@ private fun BlockingAccess(
     LipCard(Modifier.padding(top = 12.dp)) {
         AccessRow("Usage Access", "Which app is open, today’s time, and daily limits.", access.usage, onUsage)
         Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(1.dp).background(ink.inset))
-        AccessRow("Accessibility", "Shows the Rot shield over apps you chose. RotRun does not read what you type.", access.accessibility, onAccessibility)
+        AccessRow("Display over other apps", "Shows the Rot shield over apps you chose.", access.overlay, onOverlay)
         Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(1.dp).background(ink.inset))
         AccessRow("Notifications", "The shield can still open if the overlay is off.", access.notifications, onNotifications)
-        Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(1.dp).background(ink.inset))
-        AccessRow("Display over other apps", "Fallback shield when Accessibility is off.", access.overlay, onOverlay)
         Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(1.dp).background(ink.inset))
         AccessRow("Battery", "Keep blocking after a restart and when RotRun is swiped away.", access.batteryUnrestricted, onBattery)
     }

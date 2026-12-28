@@ -47,7 +47,7 @@ class BlockWatchService : Service() {
     private val tick = object : Runnable {
         override fun run() {
             checkForeground()
-            handler.postDelayed(this, 2_000)
+            handler.postDelayed(this, 1_000)
         }
     }
 
@@ -107,10 +107,6 @@ class BlockWatchService : Service() {
             FocusWidgetProvider.updateAll(this)
         }
         startInForeground(watching)
-        if (BlockAccessibilityService.connected) {
-            hideOverlay()
-            return
-        }
         val packageName = UsageReader.foreground(this) ?: run {
             hideOverlay()
             return
@@ -169,7 +165,6 @@ class BlockWatchService : Service() {
     private fun openAsk(packageName: String, label: String) {
         ShieldSession.hold(packageName)
         hideOverlay()
-        BlockAccessibilityService.dismiss()
         if (!RotRunGraph.ready()) {
             ShieldSession.release()
             return

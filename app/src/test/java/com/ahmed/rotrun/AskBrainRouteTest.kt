@@ -53,7 +53,7 @@ class AskBrainRouteTest {
 
     @Test
     fun askMyBrainIntentModeUsesTheSameRouteAsTheShieldButton() {
-        // Accessibility and the watch service both put pickStyle() in EXTRA_MODE.
+        // The watch service puts pickStyle() in EXTRA_MODE.
         // The activity then renders AskBrainRoute.screen(mode).
         val savedStandardOn = true
         val savedQuickOn = true

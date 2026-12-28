@@ -760,7 +760,6 @@ class RotRunRepository(context: Context) {
     }
 
     private fun refreshShields() {
-        com.ahmed.rotrun.watch.BlockAccessibilityService.refresh()
         com.ahmed.rotrun.watch.BlockWatchService.refresh()
     }
 

@@ -62,7 +62,7 @@ object ShieldSession {
     fun openedInto(packageName: String): Boolean = opened && blocks(packageName)
 }
 
-/** Full-screen Rot shield. Accessibility uses TYPE_ACCESSIBILITY_OVERLAY. The fallback uses TYPE_APPLICATION_OVERLAY. */
+/** Full-screen Rot shield drawn with TYPE_APPLICATION_OVERLAY. */
 object ShieldOverlay {
     fun show(
         context: Context,

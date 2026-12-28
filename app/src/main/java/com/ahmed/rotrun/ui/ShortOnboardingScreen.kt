@@ -182,7 +182,7 @@ fun ShortOnboardingScreen(repo: RotRunRepository) {
                 ShortOnboardingStep.Permissions -> {
                     Text("Allow RotRun to help", color = chrome.ink, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
                     Text(
-                        "These four permissions let Rot see usage, cover a blocked app, and send routine check-ins.",
+                        "These three permissions let Rot see usage, cover a blocked app, and send routine check-ins.",
                         color = chrome.muted,
                         fontSize = 15.sp,
                         textAlign = TextAlign.Center,
@@ -193,9 +193,6 @@ fun ShortOnboardingScreen(repo: RotRunRepository) {
                     }
                     PermissionLine("Draw over other apps", "The block shield", access.overlay) {
                         DeviceAccessReader.open(context, DeviceAccessReader.overlayIntent(context))
-                    }
-                    PermissionLine("Accessibility", "Catch a blocked app as it opens", access.accessibility) {
-                        DeviceAccessReader.open(context, DeviceAccessReader.accessibilityIntent())
                     }
                     PermissionLine("Notifications", "Routines and nudges", access.notifications) {
                         if (Build.VERSION.SDK_INT >= 33) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
