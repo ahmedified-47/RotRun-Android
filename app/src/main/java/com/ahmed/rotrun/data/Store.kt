@@ -7,7 +7,11 @@ import com.ahmed.rotrun.icon.LauncherIcons
 import com.ahmed.rotrun.logic.AccountEntitlements
 import com.ahmed.rotrun.logic.BlockRules
 import com.ahmed.rotrun.logic.BrainHealthLevel
+import com.ahmed.rotrun.logic.LaunchPaywall
+import com.ahmed.rotrun.logic.LaunchPaywallDecision
 import com.ahmed.rotrun.logic.Lockout
+import com.ahmed.rotrun.logic.OfferQuotes
+import com.ahmed.rotrun.logic.PlayCatalog
 import com.ahmed.rotrun.logic.ShieldKind
 import com.ahmed.rotrun.logic.UsageGuard
 import com.ahmed.rotrun.logic.UsageReading
@@ -68,6 +72,12 @@ class RotRunRepository(context: Context) {
     private val _access = MutableStateFlow(DeviceAccess())
     val access: StateFlow<DeviceAccess> = _access.asStateFlow()
 
+    private val _entitlementResolution = MutableStateFlow(false)
+    val entitlementResolution: StateFlow<Boolean> = _entitlementResolution.asStateFlow()
+
+    private val _paywallRequests = MutableStateFlow(0)
+    val paywallRequests: StateFlow<Int> = _paywallRequests.asStateFlow()
+
     private val _batteryAsk = MutableStateFlow(false)
     val batteryAsk: StateFlow<Boolean> = _batteryAsk.asStateFlow()
 
@@ -85,6 +95,8 @@ class RotRunRepository(context: Context) {
     private val launchFinished = AtomicBoolean(false)
     private var entitlementSettled = false
     @Volatile private var suppressHomePaywallOnce = false
+    @Volatile private var coldLaunchPaywallPending = true
+    private val cachedPremiumAtLaunch = _state.value.premiumActive()
     private var playSettled = false
     private var playActive = false
     private var playProductId: String? = null
@@ -99,7 +111,9 @@ class RotRunRepository(context: Context) {
     }
 
     fun requestPaywall() {
-        if (PaywallGate.shows) _pulses.tryEmit(UiPulse.OpenPaywall)
+        if (!PaywallGate.shows) return
+        _paywallRequests.value = _paywallRequests.value + 1
+        _pulses.tryEmit(UiPulse.OpenPaywall)
     }
 
     fun clearToast() {
@@ -252,18 +266,41 @@ class RotRunRepository(context: Context) {
     fun finishOnboarding() = update { current ->
         val finished = com.ahmed.rotrun.logic.ShortOnboarding.finish(current)
         suppressHomePaywallOnce = true
+        coldLaunchPaywallPending = false
         finished
     }
 
     fun declineOnboardingAccess() = update { current ->
-        val next = com.ahmed.rotrun.logic.ShortOnboarding.declineAccess(current)
-        if (next.onboardingCompleted) suppressHomePaywallOnce = true
+        val gate = OfferQuotes.screenTwoGate(PlayCatalog.status.value, PlayCatalog.plans.value)
+        val next = com.ahmed.rotrun.logic.ShortOnboarding.declineAccess(
+            current,
+            openScreenTwo = gate != OfferQuotes.ScreenTwoGate.Skip,
+        )
+        if (next.onboardingCompleted) {
+            suppressHomePaywallOnce = true
+            coldLaunchPaywallPending = false
+        }
         next
     }
 
     fun leaveOnboardingOffer() = update { current ->
         suppressHomePaywallOnce = true
+        coldLaunchPaywallPending = false
         com.ahmed.rotrun.logic.ShortOnboarding.leaveOffer(current)
+    }
+
+    fun coldLaunchPaywallDecision(): LaunchPaywallDecision = LaunchPaywall.decide(
+        paywallShows = PaywallGate.shows,
+        signedIn = backend.signedIn,
+        onboardingCompleted = _state.value.onboardingCompleted,
+        coldLaunchPending = coldLaunchPaywallPending,
+        cachedPremium = cachedPremiumAtLaunch,
+        entitlementsResolved = playSettled && (serverSettled || !backend.signedIn),
+        premiumNow = _state.value.premiumActive(),
+    )
+
+    fun finishColdLaunchPaywall() {
+        coldLaunchPaywallPending = false
     }
 
     fun consumeHomePaywallSuppress(): Boolean {
@@ -309,6 +346,7 @@ class RotRunRepository(context: Context) {
             serverFetchOk = true
             serverGrant = null
             reconcileEntitlements()
+            publishEntitlementResolution()
             return
         }
         scope.launch(Dispatchers.IO) {
@@ -331,6 +369,7 @@ class RotRunRepository(context: Context) {
         serverFetchOk = true
         serverGrant = null
         reconcileEntitlements()
+        publishEntitlementResolution()
     }
 
     private fun syncPlayPurchases(purchases: List<AccountEntitlements.PlayPurchase>) {
@@ -398,6 +437,11 @@ class RotRunRepository(context: Context) {
                 else "No active RotRun Premium purchase found for this account.",
             )
         }
+        publishEntitlementResolution()
+    }
+
+    private fun publishEntitlementResolution() {
+        _entitlementResolution.value = playSettled && (serverSettled || !backend.signedIn)
     }
 
     private fun applyGrant(grant: AccountEntitlements.Grant) {
@@ -411,6 +455,7 @@ class RotRunRepository(context: Context) {
             val shortStep = com.ahmed.rotrun.logic.ShortOnboardingStep.fromRaw(next.onboardingStep)
             if (!next.onboardingCompleted && shortStep.isPaywall()) {
                 suppressHomePaywallOnce = true
+                coldLaunchPaywallPending = false
                 com.ahmed.rotrun.logic.ShortOnboarding.finish(next)
             } else if (!next.onboardingCompleted && OnboardingStep.fromRaw(next.onboardingStep).let {
                     it == OnboardingStep.GetAccess || it == OnboardingStep.OneTimeOffer || it == OnboardingStep.PurchaseComplete

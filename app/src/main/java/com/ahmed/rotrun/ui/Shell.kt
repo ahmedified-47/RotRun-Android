@@ -63,7 +63,10 @@ import com.ahmed.rotrun.data.DeviceAccessReader
 import com.ahmed.rotrun.data.RotRunRepository
 import com.ahmed.rotrun.data.UiPulse
 import com.ahmed.rotrun.logic.BrainHealthLevel
+import com.ahmed.rotrun.logic.LaunchPaywallDecision
+import com.ahmed.rotrun.logic.OfferQuotes
 import com.ahmed.rotrun.logic.PaywallGate
+import com.ahmed.rotrun.logic.PlayCatalog
 import com.ahmed.rotrun.logic.Products
 import com.ahmed.rotrun.logic.Scoring
 import kotlinx.coroutines.delay
@@ -146,8 +149,12 @@ private fun MainShell(repo: RotRunRepository) {
     var talk by rememberSaveable { mutableStateOf(false) }
     var upgrade by rememberSaveable { mutableStateOf(false) }
     var offer by rememberSaveable { mutableStateOf(false) }
+    var seenPaywallRequests by rememberSaveable { mutableStateOf(0) }
     var plan by remember { mutableStateOf(Products.YEARLY) }
-    val offerNow by androidx.compose.runtime.rememberUpdatedState(offer)
+    val catalogStatus by PlayCatalog.status.collectAsState()
+    val plans by PlayCatalog.plans.collectAsState()
+    val entitlementsResolved by repo.entitlementResolution.collectAsState()
+    val paywallRequests by repo.paywallRequests.collectAsState()
     val context = LocalContext.current
     val look = Looks.byId(state.theme)
     val level = BrainHealthLevel.fromLabel(state.brainHealth)
@@ -155,10 +162,20 @@ private fun MainShell(repo: RotRunRepository) {
     val screenMinutes = if (usage.authorized) (usage.todaySeconds / 60).toInt() else null
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         repo.onForeground()
-        if (repo.consumeHomePaywallSuppress()) {
-            upgrade = false
-        } else if (com.ahmed.rotrun.logic.PaywallGate.shows && !repo.state.value.premiumActive() && !offerNow) {
-            upgrade = true
+    }
+    LaunchedEffect(entitlementsResolved, state.premium, state.lifetime, state.premiumUntil, state.productId, state.onboardingCompleted) {
+        when (repo.coldLaunchPaywallDecision()) {
+            LaunchPaywallDecision.Wait -> Unit
+            LaunchPaywallDecision.Show -> {
+                upgrade = true
+                repo.finishColdLaunchPaywall()
+            }
+            LaunchPaywallDecision.Skip -> repo.finishColdLaunchPaywall()
+        }
+    }
+    LaunchedEffect(offer, catalogStatus, plans) {
+        if (offer && OfferQuotes.screenTwoGate(catalogStatus, plans) == OfferQuotes.ScreenTwoGate.Skip) {
+            offer = false
         }
     }
     LaunchedEffect(Unit) {
@@ -169,6 +186,12 @@ private fun MainShell(repo: RotRunRepository) {
                 UiPulse.OpenPaywall -> upgrade = true
                 UiPulse.OpenChat -> talk = true
             }
+        }
+    }
+    LaunchedEffect(paywallRequests) {
+        if (paywallRequests > seenPaywallRequests) {
+            upgrade = true
+            seenPaywallRequests = paywallRequests
         }
     }
     val scene = homeSceneFor(state.theme, rot().dark)
@@ -225,7 +248,8 @@ private fun MainShell(repo: RotRunRepository) {
         }
         state.focus?.let { FocusOverlay(it, repo) }
         if (talk) TalkSheet(repo) { talk = false }
-        if (offer && PaywallGate.shows && !state.yearly70Dismissed) {
+        val screenTwo = OfferQuotes.screenTwoGate(catalogStatus, plans)
+        if (offer && PaywallGate.shows && screenTwo != OfferQuotes.ScreenTwoGate.Skip) {
             Box(Modifier.fillMaxSize().background(rot().page).statusBarsPadding().verticalScroll(rememberScrollState())) {
                 OneTimeOffer(
                     onRedeem = { repo.purchase(Products.YEARLY70) },
@@ -242,7 +266,7 @@ private fun MainShell(repo: RotRunRepository) {
                     showDiscountLink = false,
                     onClose = {
                         upgrade = false
-                        if (!state.yearly70Dismissed) offer = true
+                        if (screenTwo != OfferQuotes.ScreenTwoGate.Skip) offer = true
                     },
                     onDiscount = {},
                     onPurchase = repo::purchase,
@@ -271,7 +295,7 @@ private fun MainShell(repo: RotRunRepository) {
                 AudioSlap(state.cameoName.ifBlank { "a friend" }) { audio = false }
             }
         }
-        val offerUp = offer && PaywallGate.shows && !state.yearly70Dismissed
+        val offerUp = offer && PaywallGate.shows && screenTwo != OfferQuotes.ScreenTwoGate.Skip
         val upgradeUp = !offerUp && upgrade && PaywallGate.shows && !state.premiumActive()
         BackHandler(enabled = audio || offerUp || upgradeUp || talk || focusSheet || state.focus != null) {
             when {

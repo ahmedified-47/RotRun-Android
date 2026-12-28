@@ -51,13 +51,23 @@ class ShortOnboardingTest {
     }
 
     @Test
-    fun closingTheMainPaywallAlwaysOpensTheYearlyOffer() {
+    fun closingTheMainPaywallOpensTheYearlyOfferWhenEligible() {
         val paywall = freshState().copy(onboardingStep = ShortOnboardingStep.GetAccess.raw)
-        val offer = ShortOnboarding.declineAccess(paywall)
+        val offer = ShortOnboarding.declineAccess(paywall, openScreenTwo = true)
         assertEquals(ShortOnboardingStep.OneTimeOffer.raw, offer.onboardingStep)
         assertFalse(offer.onboardingCompleted)
         assertTrue(offer.declinedGetAccess)
         assertFalse(offer.yearly70Dismissed)
+    }
+
+    @Test
+    fun closingTheMainPaywallSkipsTheYearlyOfferWhenIneligible() {
+        val paywall = freshState().copy(onboardingStep = ShortOnboardingStep.GetAccess.raw)
+        val home = ShortOnboarding.declineAccess(paywall, openScreenTwo = false)
+        assertTrue(home.onboardingCompleted)
+        assertFalse(home.premiumActive())
+        assertTrue(home.declinedGetAccess)
+        assertTrue(home.skippedOneTimeOffer)
     }
 
     @Test

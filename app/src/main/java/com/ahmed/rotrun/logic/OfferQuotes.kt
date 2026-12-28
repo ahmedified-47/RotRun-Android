@@ -9,7 +9,10 @@ object OfferQuotes {
     const val YEARLY_BASE = "yearly"
     const val FIRST_YEAR = "first-year"
     const val FIRST_YEAR_70 = "first-year-70"
+    const val INTRO_TAG = "intro"
     const val LIFETIME_OPTION = "buy"
+
+    enum class ScreenTwoGate { Show, Wait, Skip }
 
     data class Phase(val priceMicros: Long, val formattedPrice: String)
 
@@ -28,10 +31,16 @@ object OfferQuotes {
             else -> return null
         }
         val onBase = offers.filter { it.basePlanId.equals(baseId, ignoreCase = true) }
-        val base = onBase.firstOrNull { it.offerId.isNullOrBlank() } ?: return null
+        val listedBase = onBase.firstOrNull { it.offerId.isNullOrBlank() }
+        val intro = when (productId) {
+            Products.YEARLY70 -> namedPaidOffer(onBase, FIRST_YEAR_70)
+            Products.YEARLY -> namedPaidOffer(onBase, FIRST_YEAR) ?: singlePaidIntro(onBase)
+            else -> null
+        }
+        val base = listedBase ?: intro?.let { syntheticBase(it) } ?: return null
         val chosen = when (productId) {
-            Products.YEARLY70 -> namedPaidOffer(onBase, FIRST_YEAR_70) ?: return null
-            Products.YEARLY -> namedPaidOffer(onBase, FIRST_YEAR) ?: base
+            Products.YEARLY70 -> intro ?: return null
+            Products.YEARLY -> intro ?: base
             else -> base
         }
         return quoteFrom(productId, chosen, base)
@@ -67,6 +76,12 @@ object OfferQuotes {
     fun screenTwoQuote(plans: Map<String, PlanQuote>): PlanQuote? =
         plans[Products.YEARLY70].takeIf { acceptsYearly70(it) }
 
+    fun screenTwoGate(status: CatalogStatus, plans: Map<String, PlanQuote>): ScreenTwoGate {
+        if (screenTwoQuote(plans) != null) return ScreenTwoGate.Show
+        if (status == CatalogStatus.Loading) return ScreenTwoGate.Wait
+        return ScreenTwoGate.Skip
+    }
+
     fun billingToken(planId: String, quote: PlanQuote?): String? {
         if (quote == null || quote.id != planId) return null
         if (planId == Products.YEARLY70) {
@@ -78,20 +93,48 @@ object OfferQuotes {
 
     private fun namedPaidOffer(offers: List<Offer>, expected: String): Offer? =
         offers.firstOrNull { offer ->
-            val paid = (offer.phases.firstOrNull()?.priceMicros ?: 0L) > 0L
-            paid && (
+            paidIntro(offer) && (
                 offer.offerId.equals(expected, ignoreCase = true) ||
                     offer.tags.any { it.equals(expected, ignoreCase = true) }
                 )
         }
 
+    private fun singlePaidIntro(offers: List<Offer>): Offer? =
+        offers.filter { offer ->
+            paidIntro(offer) && offer.tags.any { it.equals(INTRO_TAG, ignoreCase = true) }
+        }.singleOrNull()
+
+    private fun paidIntro(offer: Offer): Boolean {
+        if (offer.offerId.isNullOrBlank()) return false
+        return offer.phases.any { it.priceMicros > 0L && it.formattedPrice.isNotBlank() }
+    }
+
+    private fun syntheticBase(intro: Offer): Offer {
+        val renewal = intro.phases.lastOrNull() ?: intro.phases.first()
+        return Offer(
+            basePlanId = intro.basePlanId,
+            offerId = null,
+            tags = emptyList(),
+            phases = listOf(renewal),
+            offerToken = intro.offerToken,
+        )
+    }
+
     private fun quoteFrom(productId: String, chosen: Offer, base: Offer): PlanQuote? {
-        val shown = chosen.phases.firstOrNull() ?: return null
-        if (shown.priceMicros <= 0L || shown.formattedPrice.isBlank()) return null
         val basePhase = base.phases.lastOrNull() ?: return null
         val intro = !chosen.offerId.isNullOrBlank()
+        val shown = if (intro) {
+            chosen.phases.firstOrNull { phase ->
+                phase.priceMicros > 0L &&
+                    phase.formattedPrice.isNotBlank() &&
+                    phase.priceMicros < basePhase.priceMicros
+            } ?: chosen.phases.firstOrNull { it.priceMicros > 0L && it.formattedPrice.isNotBlank() }
+        } else {
+            chosen.phases.firstOrNull()
+        } ?: return null
+        if (shown.priceMicros <= 0L || shown.formattedPrice.isBlank()) return null
         val renewalPhase = if (intro) {
-            chosen.phases.drop(1).lastOrNull() ?: basePhase
+            chosen.phases.lastOrNull { it.priceMicros > shown.priceMicros } ?: basePhase
         } else {
             null
         }

@@ -61,9 +61,22 @@ object ShortOnboarding {
         return state.copy(onboardingStep = state.onboardingStep - 1)
     }
 
-    fun declineAccess(state: SavedState, paywallShows: Boolean = PaywallGate.shows): SavedState {
+    fun declineAccess(
+        state: SavedState,
+        paywallShows: Boolean = PaywallGate.shows,
+        openScreenTwo: Boolean = true,
+    ): SavedState {
         if (state.onboardingCompleted) return state
         if (!needsPaywall(state, paywallShows)) return finish(state)
+        if (!openScreenTwo) {
+            return finish(
+                state.copy(
+                    declinedGetAccess = true,
+                    yearly70Dismissed = true,
+                    skippedOneTimeOffer = true,
+                ),
+            )
+        }
         return state.copy(
             declinedGetAccess = true,
             onboardingStep = ShortOnboardingStep.OneTimeOffer.raw,

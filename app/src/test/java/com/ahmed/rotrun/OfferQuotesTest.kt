@@ -96,6 +96,104 @@ class OfferQuotesTest {
         assertEquals("A$99.99", quote?.formattedPrice)
         assertEquals("fy", quote?.offerToken)
         assertEquals("A$249.99", quote?.renewalFormatted)
+        assertEquals("A$249.99", quote?.regularFormatted)
+    }
+
+    @Test
+    fun yearlyPicksTheFirstYearIntroWhenTheBasePhaseIsListedFirst() {
+        val base = offer("yearly", null, emptyList(), 249_990_000L, "A$249.99", "base")
+        val firstYear = offer(
+            "yearly",
+            "first-year",
+            listOf("intro"),
+            99_990_000L,
+            "A$99.99",
+            "fy",
+            renewalMicros = 249_990_000L,
+            renewalFormatted = "A$249.99",
+        )
+        val quote = OfferQuotes.subscriptionQuote(Products.YEARLY, listOf(base, firstYear))
+        assertEquals("first-year", quote?.offerId)
+        assertEquals("A$99.99", quote?.formattedPrice)
+        assertEquals(99_990_000L, quote?.priceMicros)
+        assertEquals("A$249.99", quote?.renewalFormatted)
+        assertEquals("fy", quote?.offerToken)
+    }
+
+    @Test
+    fun yearlyPicksAPaidIntroTagWhenPlayOmitsTheFirstYearOfferId() {
+        val base = offer("yearly", null, emptyList(), 249_990_000L, "A$249.99", "base")
+        val intro = offer(
+            "yearly",
+            "play-intro",
+            listOf("intro"),
+            99_990_000L,
+            "A$99.99",
+            "intro-token",
+            renewalMicros = 249_990_000L,
+            renewalFormatted = "A$249.99",
+        )
+        val quote = OfferQuotes.subscriptionQuote(Products.YEARLY, listOf(base, intro))
+        assertEquals("A$99.99", quote?.formattedPrice)
+        assertEquals("intro-token", quote?.offerToken)
+        assertEquals("A$249.99", quote?.renewalFormatted)
+    }
+
+    @Test
+    fun yearlyUsesTheBasePhaseWhenPlayReturnsNoIntroOffer() {
+        val base = offer("yearly", null, emptyList(), 249_990_000L, "A$249.99", "base")
+        val quote = OfferQuotes.subscriptionQuote(Products.YEARLY, listOf(base))
+        assertEquals("A$249.99", quote?.formattedPrice)
+        assertEquals("base", quote?.offerToken)
+        assertNull(quote?.renewalFormatted)
+    }
+
+    @Test
+    fun screenTwoIsSkippedWhenYearly70IsMissing() {
+        val base = offer("yearly", null, emptyList(), 249_990_000L, "A$249.99", "base")
+        val catalog = mapOf(
+            Products.YEARLY to OfferQuotes.subscriptionQuote(Products.YEARLY, listOf(base))!!,
+            Products.LIFETIME to lifetime,
+        )
+        assertNull(OfferQuotes.screenTwoQuote(catalog))
+        assertEquals(
+            OfferQuotes.ScreenTwoGate.Skip,
+            OfferQuotes.screenTwoGate(com.ahmed.rotrun.logic.CatalogStatus.Ready, catalog),
+        )
+        assertEquals(
+            OfferQuotes.ScreenTwoGate.Skip,
+            OfferQuotes.screenTwoGate(com.ahmed.rotrun.logic.CatalogStatus.Unavailable, catalog),
+        )
+        assertEquals(
+            OfferQuotes.ScreenTwoGate.Wait,
+            OfferQuotes.screenTwoGate(com.ahmed.rotrun.logic.CatalogStatus.Loading, emptyMap()),
+        )
+    }
+
+    @Test
+    fun screenTwoShowsWhenFirstYear70IsReturned() {
+        val seventy = OfferQuotes.subscriptionQuote(
+            Products.YEARLY70,
+            listOf(
+                offer("yearly", null, emptyList(), 249_990_000L, "A$249.99", "base"),
+                offer(
+                    "yearly",
+                    "first-year-70",
+                    listOf("intro"),
+                    69_990_000L,
+                    "A$69.99",
+                    "y70",
+                    renewalMicros = 249_990_000L,
+                    renewalFormatted = "A$249.99",
+                ),
+            ),
+        )!!
+        val catalog = mapOf(Products.YEARLY70 to seventy)
+        assertEquals("A$69.99", OfferQuotes.screenTwoQuote(catalog)?.formattedPrice)
+        assertEquals(
+            OfferQuotes.ScreenTwoGate.Show,
+            OfferQuotes.screenTwoGate(com.ahmed.rotrun.logic.CatalogStatus.Ready, catalog),
+        )
     }
 
     private fun offer(

@@ -10,8 +10,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.ahmed.rotrun.data.RotRunRepository
+import com.ahmed.rotrun.logic.CatalogStatus
+import com.ahmed.rotrun.logic.PlanQuote
+import com.ahmed.rotrun.logic.PlayCatalog
+import com.ahmed.rotrun.logic.Products
 import com.ahmed.rotrun.logic.ShortOnboardingStep
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -31,6 +36,27 @@ class OnboardingPaywallUiTest {
     @Before
     fun keys() {
         FakeAndroidKeyStore.install()
+        PlayCatalog.plans.value = mapOf(
+            Products.YEARLY70 to PlanQuote(
+                id = Products.YEARLY70,
+                formattedPrice = "A$69.99",
+                priceMicros = 69_990_000L,
+                renewalFormatted = "A$249.99",
+                renewalMicros = 249_990_000L,
+                offerToken = "y70",
+                offerId = "first-year-70",
+                basePlanId = "yearly",
+                regularFormatted = "A$249.99",
+                regularMicros = 249_990_000L,
+            ),
+        )
+        PlayCatalog.status.value = CatalogStatus.Ready
+    }
+
+    @After
+    fun resetCatalog() {
+        PlayCatalog.plans.value = emptyMap()
+        PlayCatalog.status.value = CatalogStatus.Loading
     }
 
     @Test

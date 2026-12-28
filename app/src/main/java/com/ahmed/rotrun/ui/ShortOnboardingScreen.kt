@@ -59,7 +59,9 @@ import com.ahmed.rotrun.data.RotRunRepository
 import com.ahmed.rotrun.data.UiPulse
 import com.ahmed.rotrun.logic.BlockRules
 import com.ahmed.rotrun.logic.BrainHealthLevel
+import com.ahmed.rotrun.logic.OfferQuotes
 import com.ahmed.rotrun.logic.PaywallGate
+import com.ahmed.rotrun.logic.PlayCatalog
 import com.ahmed.rotrun.logic.Products
 import com.ahmed.rotrun.logic.ProfilePhoto
 import com.ahmed.rotrun.logic.ShortOnboardingStep
@@ -79,7 +81,12 @@ fun ShortOnboardingScreen(repo: RotRunRepository) {
     var picking by remember { mutableStateOf(false) }
     var signNote by remember { mutableStateOf<String?>(null) }
     var upgrade by remember { mutableStateOf(false) }
+    var seenPaywallRequests by remember { mutableStateOf(0) }
     var plan by remember { mutableStateOf(Products.YEARLY) }
+    val catalogStatus by PlayCatalog.status.collectAsState()
+    val plans by PlayCatalog.plans.collectAsState()
+    val screenTwo = OfferQuotes.screenTwoGate(catalogStatus, plans)
+    val paywallRequests by repo.paywallRequests.collectAsState()
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         repo.refreshAccess()
     }
@@ -92,9 +99,20 @@ fun ShortOnboardingScreen(repo: RotRunRepository) {
         }
     }
     LaunchedEffect(Unit) { repo.loadInstalled() }
+    LaunchedEffect(step, screenTwo) {
+        if (step == ShortOnboardingStep.OneTimeOffer && screenTwo == OfferQuotes.ScreenTwoGate.Skip) {
+            repo.leaveOnboardingOffer()
+        }
+    }
     LaunchedEffect(Unit) {
         repo.pulses.collect { pulse ->
             if (pulse == UiPulse.OpenPaywall) upgrade = true
+        }
+    }
+    LaunchedEffect(paywallRequests) {
+        if (paywallRequests > seenPaywallRequests) {
+            upgrade = true
+            seenPaywallRequests = paywallRequests
         }
     }
 
@@ -262,7 +280,7 @@ fun ShortOnboardingScreen(repo: RotRunRepository) {
                     GetAccessPaywall(
                         state = state,
                         showClose = true,
-                        showDiscountLink = true,
+                        showDiscountLink = screenTwo != OfferQuotes.ScreenTwoGate.Skip,
                         onClose = { repo.declineOnboardingAccess() },
                         onDiscount = { repo.declineOnboardingAccess() },
                         onPurchase = repo::purchase,

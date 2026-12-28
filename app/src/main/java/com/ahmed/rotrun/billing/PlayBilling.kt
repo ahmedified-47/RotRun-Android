@@ -39,6 +39,7 @@ class PlayBilling(
     fun start() {
         if (!PaywallGate.shows) {
             PlayCatalog.status.value = CatalogStatus.Unavailable
+            onEntitlement(null, false, false)
             return
         }
         if (client.isReady) {
@@ -53,6 +54,7 @@ class PlayBilling(
                     queryOwned()
                 } else {
                     PlayCatalog.status.value = CatalogStatus.Unavailable
+                    onEntitlement(null, false, false)
                 }
             }
 

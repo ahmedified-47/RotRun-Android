@@ -204,7 +204,7 @@ fun OneTimeOffer(
             when {
                 offer != null -> offer.formattedPrice
                 catalogStatus == CatalogStatus.Loading -> "Loading price…"
-                else -> "Offer price unavailable"
+                else -> "Loading price…"
             },
             color = chrome.ink,
             fontWeight = FontWeight.Bold,
@@ -298,12 +298,22 @@ private fun PlanCard(id: String, selected: Boolean, onClick: () -> Unit) {
     val monthly = plans[Products.MONTHLY]
     val chrome = rot()
     val price = quote?.formattedPrice ?: "Price from Google Play"
-    val period = if (quote == null) "" else Products.periodLabel(id)
+    val intro = quote?.renewalFormatted != null && quote.renewalFormatted != quote.formattedPrice
+    val period = when {
+        quote == null -> ""
+        intro && (id == Products.YEARLY || id == Products.YEARLY70) -> " first year"
+        else -> Products.periodLabel(id)
+    }
     val subtitle = when {
         id == Products.LIFETIME -> "One-time purchase"
-        quote?.renewalFormatted != null && quote.renewalFormatted != quote.formattedPrice -> "then ${quote.renewalFormatted}${Products.periodLabel(id)}"
+        intro -> "then ${quote?.renewalFormatted}${Products.periodLabel(id)}"
         id == Products.MONTHLY -> "Billed every month"
         else -> "Billed yearly"
+    }
+    val strike = quote?.let { current ->
+        current.regularFormatted?.takeIf { regular ->
+            intro && current.regularMicros != null && current.regularMicros != current.priceMicros && regular != current.formattedPrice
+        }
     }
     val badge = if (id == Products.YEARLY && quote != null && monthly != null) {
         Scoring.savePercent(monthly.priceMicros, quote.priceMicros)
@@ -330,6 +340,15 @@ private fun PlanCard(id: String, selected: Boolean, onClick: () -> Unit) {
                     modifier = Modifier.padding(start = 8.dp).clip(CircleShape).background(Melt.Orange).padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
+        }
+        if (strike != null) {
+            Text(
+                strike,
+                color = chrome.muted,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                textDecoration = TextDecoration.LineThrough,
+            )
         }
         Row(verticalAlignment = Alignment.Bottom) {
             Text(price, color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 28.sp)

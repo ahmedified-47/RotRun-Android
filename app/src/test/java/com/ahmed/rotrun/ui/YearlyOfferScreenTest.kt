@@ -106,7 +106,8 @@ class YearlyOfferScreenTest {
         compose.onNodeWithText("Redeem offer").performClick()
         PlayCatalog.status.value = CatalogStatus.Unavailable
         compose.waitForIdle()
-        compose.onNodeWithText("Offer price unavailable").assertIsDisplayed()
+        compose.onNodeWithText("Offer price unavailable").assertDoesNotExist()
+        compose.onNodeWithText("Loading price…").assertIsDisplayed()
         compose.onNodeWithText("A$299.00").assertDoesNotExist()
         compose.onNodeWithText("Lifetime").assertDoesNotExist()
     }
