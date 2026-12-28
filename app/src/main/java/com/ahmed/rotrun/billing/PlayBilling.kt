@@ -13,6 +13,7 @@ import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.PurchasesUpdatedListener
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
+import com.ahmed.rotrun.logic.AccountEntitlements
 import com.ahmed.rotrun.logic.CatalogStatus
 import com.ahmed.rotrun.logic.OfferQuotes
 import com.ahmed.rotrun.logic.PaywallGate
@@ -24,6 +25,8 @@ class PlayBilling(
     context: Context,
     private val onEntitlement: (productId: String?, lifetime: Boolean, active: Boolean) -> Unit,
     private val onMessage: (String) -> Unit,
+    private val accountId: () -> String? = { null },
+    private val onPurchases: (List<AccountEntitlements.PlayPurchase>) -> Unit = {},
 ) : PurchasesUpdatedListener {
     private val details = HashMap<String, ProductDetails>()
     private val client = BillingClient.newBuilder(context)
@@ -80,6 +83,11 @@ class PlayBilling(
             .build()
         val flow = BillingFlowParams.newBuilder()
             .setProductDetailsParamsList(listOf(params))
+            .apply {
+                accountId()?.takeIf { it.isNotBlank() }?.let {
+                    setObfuscatedAccountId(AccountEntitlements.obfuscatedAccountId(it))
+                }
+            }
             .build()
         val result = client.launchBillingFlow(activity, flow)
         if (result.responseCode != BillingClient.BillingResponseCode.OK) {
@@ -93,7 +101,7 @@ class PlayBilling(
             onMessage("Checking Google Play…")
             return
         }
-        queryOwned(announce = true)
+        queryOwned(announce = false)
     }
 
     override fun onPurchasesUpdated(result: BillingResult, purchases: MutableList<Purchase>?) {
@@ -202,6 +210,18 @@ class PlayBilling(
                     sub != null -> onEntitlement(sub.products.firstOrNull(), false, true)
                     else -> onEntitlement(null, false, false)
                 }
+                onPurchases(
+                    owned.mapNotNull { purchase ->
+                        val id = purchase.products.firstOrNull {
+                            it == Products.MONTHLY || it == Products.YEARLY || it == Products.YEARLY70 || it == Products.LIFETIME
+                        } ?: return@mapNotNull null
+                        AccountEntitlements.PlayPurchase(
+                            productId = id,
+                            purchaseToken = purchase.purchaseToken,
+                            kind = if (id == Products.LIFETIME) "inapp" else "subs",
+                        )
+                    }.take(8),
+                )
                 if (announce) {
                     onMessage(
                         if (owned.isEmpty()) "No active RotRun Premium purchase found for this account."

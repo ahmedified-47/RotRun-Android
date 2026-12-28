@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.ahmed.rotrun.BuildConfig
+import com.ahmed.rotrun.logic.AccountEntitlements
 import com.ahmed.rotrun.logic.BlockBackup
 import com.ahmed.rotrun.logic.FreeTier
 import com.ahmed.rotrun.logic.FriendCameoPick
@@ -78,6 +79,7 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
                     onSuccess = { idToken -> exchange(idToken, nonce) },
                     onFailure = { signInNote(it.message) },
                 )
+                if (error.isNullOrBlank()) repo.refreshAccountEntitlements()
                 if (activity.isDestroyed) return@launch
                 withContext(Dispatchers.Main) { onDone(error) }
             }
@@ -96,6 +98,7 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
         stopVoice()
         session.edit().clear().apply()
         app.getSharedPreferences("rotrun", Context.MODE_PRIVATE).edit().remove("chat.turns").apply()
+        repo.onSignedOut()
     }
 
     fun deleteAccount(): String? {
@@ -1151,6 +1154,54 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
                 add(row.optString("role") to row.optString("content"))
             }
         }
+    }
+
+    fun fetchEntitlements(): List<AccountEntitlements.Row>? {
+        val id = userId ?: return null
+        val token = accessToken()
+        if (token.isBlank()) return null
+        val response = call(
+            "GET",
+            "/rest/v1/entitlements?select=product_id,expires_at,platform&user_id=eq.$id",
+            null,
+            token,
+        )
+        if (response.code !in 200..299) return null
+        val rows = response.array ?: return emptyList()
+        return buildList {
+            for (index in 0 until rows.length()) {
+                val row = rows.optJSONObject(index) ?: continue
+                val productId = row.optString("product_id")
+                if (productId.isBlank()) continue
+                add(
+                    AccountEntitlements.Row(
+                        productId = productId,
+                        expiresAtMillis = AccountEntitlements.parseExpiresAt(row.optString("expires_at").takeIf { row.has("expires_at") && !row.isNull("expires_at") }),
+                        platform = row.optString("platform").ifBlank { null },
+                    ),
+                )
+            }
+        }
+    }
+
+    fun syncPlayPurchases(purchases: List<AccountEntitlements.PlayPurchase>): Boolean {
+        if (accessToken().isBlank() || purchases.isEmpty()) return false
+        val body = JSONArray()
+        purchases.take(8).forEach { purchase ->
+            body.put(
+                JSONObject()
+                    .put("product_id", purchase.productId)
+                    .put("purchase_token", purchase.purchaseToken)
+                    .put("kind", purchase.kind),
+            )
+        }
+        val response = call(
+            "POST",
+            "/functions/v1/sync-play-entitlements",
+            JSONObject().put("purchases", body).toString(),
+            accessToken(),
+        )
+        return response.code in 200..299
     }
 
     private fun accessToken(): String = session.getString("access", "").orEmpty()

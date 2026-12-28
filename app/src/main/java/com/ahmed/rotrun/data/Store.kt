@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import com.ahmed.rotrun.billing.PlayBilling
 import com.ahmed.rotrun.icon.LauncherIcons
+import com.ahmed.rotrun.logic.AccountEntitlements
 import com.ahmed.rotrun.logic.BlockRules
 import com.ahmed.rotrun.logic.BrainHealthLevel
 import com.ahmed.rotrun.logic.Lockout
@@ -74,10 +75,24 @@ class RotRunRepository(context: Context) {
     val pulses: SharedFlow<UiPulse> = _pulses.asSharedFlow()
     private var host: WeakReference<Activity>? = null
     val backend = Backend(app, this)
-    private val billing = PlayBilling(app, ::applyEntitlement, ::toast)
+    private val billing = PlayBilling(
+        app,
+        ::applyPlayEntitlement,
+        ::toast,
+        accountId = { backend.userId },
+        onPurchases = ::syncPlayPurchases,
+    )
     private val launchFinished = AtomicBoolean(false)
     private var entitlementSettled = false
     @Volatile private var suppressHomePaywallOnce = false
+    private var playSettled = false
+    private var playActive = false
+    private var playProductId: String? = null
+    private var playLifetime = false
+    private var serverSettled = false
+    private var serverFetchOk = false
+    private var serverGrant: AccountEntitlements.Grant? = null
+    private var awaitingRestore = false
 
     fun attach(activity: Activity) {
         host = WeakReference(activity)
@@ -113,6 +128,7 @@ class RotRunRepository(context: Context) {
         if (!launchFinished.compareAndSet(false, true)) return
         billing.start()
         backend.restore()
+        refreshAccountEntitlements()
         BlockScheduler.scheduleNext(app, _state.value)
         com.ahmed.rotrun.watch.UpgradeReminders.sync(app, _state.value)
         com.ahmed.rotrun.watch.RefreshWork.enqueue(app)
@@ -147,6 +163,7 @@ class RotRunRepository(context: Context) {
         refreshUsage()
         loadInstalled()
         billing.start()
+        refreshAccountEntitlements()
         com.ahmed.rotrun.watch.RotRoutineAlarms.rescheduleAll(app)
         com.ahmed.rotrun.watch.UpgradeReminders.sync(app, _state.value)
         refreshFriendCameo()
@@ -280,38 +297,129 @@ class RotRunRepository(context: Context) {
         billing.buy(activity, productId)
     }
 
-    fun restore() = billing.restore()
+    fun restore() {
+        awaitingRestore = true
+        billing.restore()
+        refreshAccountEntitlements()
+    }
 
-    private fun applyEntitlement(productId: String?, lifetime: Boolean, active: Boolean) {
-        update { current ->
-            if (!active) {
-                current.copy(premium = false, lifetime = false, productId = null, premiumUntil = 0L)
-            } else {
-                val next = current.copy(
-                    premium = true,
-                    lifetime = lifetime,
-                    productId = productId,
-                    premiumUntil = if (lifetime) Long.MAX_VALUE / 4 else System.currentTimeMillis() + 400L * 24 * 60 * 60 * 1000,
-                )
-                val shortStep = com.ahmed.rotrun.logic.ShortOnboardingStep.fromRaw(next.onboardingStep)
-                if (!next.onboardingCompleted && shortStep.isPaywall()) {
-                    suppressHomePaywallOnce = true
-                    com.ahmed.rotrun.logic.ShortOnboarding.finish(next)
-                } else if (!next.onboardingCompleted && OnboardingStep.fromRaw(next.onboardingStep).let {
-                        it == OnboardingStep.GetAccess || it == OnboardingStep.OneTimeOffer || it == OnboardingStep.PurchaseComplete
-                    }
-                ) {
-                    stepForward(next.copy(onboardingStep = OnboardingStep.PurchaseComplete.raw - 1))
+    fun refreshAccountEntitlements() {
+        if (!backend.signedIn) {
+            serverSettled = true
+            serverFetchOk = true
+            serverGrant = null
+            reconcileEntitlements()
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            val rows = backend.fetchEntitlements()
+            withContext(Dispatchers.Main) {
+                serverSettled = true
+                if (rows != null) {
+                    serverFetchOk = true
+                    serverGrant = AccountEntitlements.activeGrant(rows, System.currentTimeMillis())
                 } else {
-                    next
+                    serverFetchOk = false
+                }
+                reconcileEntitlements()
+            }
+        }
+    }
+
+    fun onSignedOut() {
+        serverSettled = true
+        serverFetchOk = true
+        serverGrant = null
+        reconcileEntitlements()
+    }
+
+    private fun syncPlayPurchases(purchases: List<AccountEntitlements.PlayPurchase>) {
+        if (purchases.isEmpty() || !backend.signedIn) return
+        scope.launch(Dispatchers.IO) {
+            backend.syncPlayPurchases(purchases)
+            val rows = backend.fetchEntitlements()
+            withContext(Dispatchers.Main) {
+                if (rows != null) {
+                    serverSettled = true
+                    serverFetchOk = true
+                    serverGrant = AccountEntitlements.activeGrant(rows, System.currentTimeMillis())
+                    reconcileEntitlements()
                 }
             }
         }
-        entitlementSettled = true
-        if (active) {
-            toast("RotRun Premium is on.")
-        } else {
+    }
+
+    private fun applyPlayEntitlement(productId: String?, lifetime: Boolean, active: Boolean) {
+        playSettled = true
+        playActive = active
+        playProductId = productId
+        playLifetime = lifetime
+        reconcileEntitlements()
+    }
+
+    private fun reconcileEntitlements() {
+        val now = System.currentTimeMillis()
+        val fallbackUntil = now + 400L * 24 * 60 * 60 * 1000
+        val merged = AccountEntitlements.merge(
+            playActive = playActive,
+            playProductId = playProductId,
+            playLifetime = playLifetime,
+            server = serverGrant,
+            now = now,
+            playFallbackUntil = fallbackUntil,
+        )
+        val wasPremium = _state.value.premiumActive()
+        if (merged != null) {
+            applyGrant(merged)
+            entitlementSettled = playSettled
+            if (!wasPremium) toast("RotRun Premium is on.")
+        } else if (
+            AccountEntitlements.shouldClear(
+                playSettled = playSettled,
+                playActive = playActive,
+                signedIn = backend.signedIn,
+                serverSettled = serverSettled,
+                serverFetchOk = serverFetchOk,
+                merged = merged,
+            )
+        ) {
+            update { current ->
+                current.copy(premium = false, lifetime = false, productId = null, premiumUntil = 0L)
+            }
+            entitlementSettled = true
             update { clampFreeBlocks(it) }
+        } else if (playSettled) {
+            entitlementSettled = true
+        }
+        if (awaitingRestore && playSettled && (serverSettled || !backend.signedIn)) {
+            awaitingRestore = false
+            toast(
+                if (_state.value.premiumActive()) "Purchases restored."
+                else "No active RotRun Premium purchase found for this account.",
+            )
+        }
+    }
+
+    private fun applyGrant(grant: AccountEntitlements.Grant) {
+        update { current ->
+            val next = current.copy(
+                premium = true,
+                lifetime = grant.lifetime,
+                productId = grant.productId,
+                premiumUntil = grant.premiumUntil,
+            )
+            val shortStep = com.ahmed.rotrun.logic.ShortOnboardingStep.fromRaw(next.onboardingStep)
+            if (!next.onboardingCompleted && shortStep.isPaywall()) {
+                suppressHomePaywallOnce = true
+                com.ahmed.rotrun.logic.ShortOnboarding.finish(next)
+            } else if (!next.onboardingCompleted && OnboardingStep.fromRaw(next.onboardingStep).let {
+                    it == OnboardingStep.GetAccess || it == OnboardingStep.OneTimeOffer || it == OnboardingStep.PurchaseComplete
+                }
+            ) {
+                stepForward(next.copy(onboardingStep = OnboardingStep.PurchaseComplete.raw - 1))
+            } else {
+                next
+            }
         }
     }
 
