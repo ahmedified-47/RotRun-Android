@@ -91,7 +91,9 @@ class VoiceCall(
         running.set(false)
         socket?.close(1000, "done")
         socket = null
+        val thread = micThread
         releaseAudio()
+        thread?.interrupt()
     }
 
     private fun armLimit(maxSeconds: Double?) {
@@ -162,6 +164,8 @@ class VoiceCall(
         runCatching { recorder?.stop() }
         recorder?.release()
         recorder = null
+        runCatching { player?.pause() }
+        runCatching { player?.flush() }
         runCatching { player?.stop() }
         player?.release()
         player = null

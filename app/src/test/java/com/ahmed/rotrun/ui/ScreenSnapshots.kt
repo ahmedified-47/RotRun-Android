@@ -150,6 +150,16 @@ class ScreenSnapshots {
 
     @Test
     @Config(qualifiers = "w393dp-h852dp-night-xxhdpi")
+    fun talkVoiceCall() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        context.getSharedPreferences("rotrun", android.content.Context.MODE_PRIVATE).edit().remove("chat.turns").apply()
+        val repo = RotRunRepository(context)
+        repo.backend.prepareVoicePreview("Talking")
+        shot("talk-voice-call", time = 0L) { TalkSheet(repo) {} }
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-night-xxhdpi")
     fun talkRoutines() {
         val repo = RotRunRepository(ApplicationProvider.getApplicationContext())
         compose.setContent {

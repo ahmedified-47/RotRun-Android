@@ -23,6 +23,9 @@ import com.ahmed.rotrun.logic.Scoring
 import com.ahmed.rotrun.logic.ScreenTimeSync
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -45,6 +48,10 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
     private val jsonType = "application/json".toMediaType()
     private val session = openSession(app)
     private var voice: VoiceCall? = null
+    private val _voiceActive = MutableStateFlow(false)
+    val voiceActive: StateFlow<Boolean> = _voiceActive.asStateFlow()
+    private val _voiceStatus = MutableStateFlow("Listening")
+    val voiceStatus: StateFlow<String> = _voiceStatus.asStateFlow()
     val signedIn: Boolean get() = accessToken().isNotBlank()
     val userId: String? get() = session.getString("user_id", null)
 
@@ -86,7 +93,7 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
     }
 
     fun signOut() {
-        voice?.stop()
+        stopVoice()
         session.edit().clear().apply()
         app.getSharedPreferences("rotrun", Context.MODE_PRIVATE).edit().remove("chat.turns").apply()
     }
@@ -198,11 +205,18 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
         }
         val token = payload?.optString("token").orEmpty()
         if (response.code !in 200..299 || token.isBlank()) return payload?.optString("error").takeUnless { it.isNullOrBlank() } ?: "Rot couldn’t start voice just now."
+        stopVoice()
         val call = VoiceCall(
-            onStatus = { repo.toast(it) },
-            onEnded = { reason -> if (reason != null) repo.toast(reason) },
+            onStatus = { status -> _voiceStatus.value = voiceLabel(status) },
+            onEnded = { reason ->
+                voice = null
+                _voiceActive.value = false
+                if (reason != null) repo.toast(reason)
+            },
         )
         voice = call
+        _voiceStatus.value = "...sorting it out"
+        _voiceActive.value = true
         val max = payload?.optDouble("voice_token_seconds")?.takeIf { !it.isNaN() && it > 0 }
             ?: payload?.optDouble("max_session_seconds")?.takeIf { !it.isNaN() && it > 0 }
         call.start(
@@ -218,6 +232,13 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
     fun stopVoice() {
         voice?.stop()
         voice = null
+        _voiceActive.value = false
+    }
+
+    private fun voiceLabel(status: String): String = when {
+        status.equals("Rot is talking", ignoreCase = true) -> "Talking"
+        status.equals("Listening", ignoreCase = true) -> "Listening"
+        else -> status
     }
 
     fun noteFromRot(text: String) {
@@ -240,6 +261,13 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
             .putBoolean("ai_consent", true)
             .putString("ai_consent_user", "preview-user")
             .apply()
+    }
+
+    /** Lets a layout capture open the active Rot call without starting the mic. */
+    internal fun prepareVoicePreview(status: String = "Talking") {
+        prepareChatPreview()
+        _voiceStatus.value = status
+        _voiceActive.value = true
     }
 
     fun noteFromUser(text: String) {

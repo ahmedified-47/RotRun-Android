@@ -35,12 +35,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,6 +78,7 @@ private val promptIdeas = listOf(
 )
 
 private val ChatCallGreen = Color(0xFF89EB9C)
+private val ChatHangRed = Color(0xFFFF5A5F)
 private val ChatPillDark = Color(0xFF3A4936)
 private val ChatCardDark = Color(0xFF1C1C1D)
 private val ChatSendIdle = Color(0xFF48484A)
@@ -89,6 +93,8 @@ fun TalkSheet(repo: RotRunRepository, onClose: () -> Unit) {
     var turns by remember { mutableStateOf(repo.backend.turns()) }
     var routinesOpen by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    val inCall by repo.backend.voiceActive.collectAsState()
+    val callStatus by repo.backend.voiceStatus.collectAsState()
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) note = "Microphone access is off."
@@ -96,6 +102,9 @@ fun TalkSheet(repo: RotRunRepository, onClose: () -> Unit) {
     }
     val chrome = rot()
     val look = chatLook(chrome)
+    DisposableEffect(repo) {
+        onDispose { repo.backend.stopVoice() }
+    }
     LaunchedEffect(signedIn, needsConsent) {
         if (signedIn && !needsConsent) {
             repo.backend.seedGreetingIfNeeded()
@@ -151,19 +160,26 @@ fun TalkSheet(repo: RotRunRepository, onClose: () -> Unit) {
         ) {
             TalkTopBar(
                 look = look,
-                showCall = signedIn && !needsConsent,
+                showCall = signedIn && !needsConsent && !inCall,
+                inCall = inCall,
+                callStatus = callStatus,
                 onClose = {
                     repo.backend.stopVoice()
                     onClose()
                 },
                 onRoutines = { routinesOpen = true },
                 onCall = { mic.launch(Manifest.permission.RECORD_AUDIO) },
+                onHangUp = { repo.backend.stopVoice() },
             )
             if (routinesOpen) {
                 RoutinesPage(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     routinesOpen = false
                     turns = repo.backend.turns()
                 }
+                return@Column
+            }
+            if (inCall) {
+                VoiceCallStage(status = callStatus, modifier = Modifier.weight(1f).fillMaxWidth())
                 return@Column
             }
             if (!signedIn) {
@@ -330,10 +346,14 @@ private fun chatLook(chrome: RotChrome): ChatLook {
 private fun TalkTopBar(
     look: ChatLook,
     showCall: Boolean,
+    inCall: Boolean,
+    callStatus: String,
     onClose: () -> Unit,
     onRoutines: () -> Unit,
     onCall: () -> Unit,
+    onHangUp: () -> Unit,
 ) {
+    val chrome = rot()
     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
         Row(
             Modifier.align(Alignment.CenterStart),
@@ -361,31 +381,95 @@ private fun TalkTopBar(
                     .clickable(onClick = onRoutines)
                     .padding(horizontal = 12.dp, vertical = 7.dp),
             )
+            if (inCall) {
+                Box(
+                    Modifier.size(48.dp).clickable(onClick = onHangUp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).background(ChatHangRed),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Default.CallEnd,
+                            contentDescription = "End call",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
         }
-        Row(
-            Modifier.align(Alignment.Center),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            PinkBrain(18.dp)
-            Image(
-                painterResource(R.drawable.rot_wave_happy),
-                contentDescription = "Rot",
-                modifier = Modifier.size(28.dp),
-                contentScale = ContentScale.Fit,
-            )
-            Text("Rot", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-        }
-        if (showCall) {
-            Box(
-                Modifier.align(Alignment.CenterEnd).size(40.dp).clip(CircleShape).background(ChatCallGreen).clickable(onClick = onCall),
-                contentAlignment = Alignment.Center,
+        if (inCall) {
+            Row(
+                Modifier.align(Alignment.CenterEnd),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(Icons.Default.Call, contentDescription = "Call Rot", tint = Color.White, modifier = Modifier.size(20.dp))
+                PinkBrain(18.dp)
+                Image(
+                    painterResource(R.drawable.rot_wave_happy),
+                    contentDescription = "Rot",
+                    modifier = Modifier.size(28.dp),
+                    contentScale = ContentScale.Fit,
+                )
+                Column {
+                    Text("Rot", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(callStatus, color = chrome.muted, fontSize = 12.sp)
+                }
             }
         } else {
-            Spacer(Modifier.align(Alignment.CenterEnd).width(40.dp))
+            Row(
+                Modifier.align(Alignment.Center),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PinkBrain(18.dp)
+                Image(
+                    painterResource(R.drawable.rot_wave_happy),
+                    contentDescription = "Rot",
+                    modifier = Modifier.size(28.dp),
+                    contentScale = ContentScale.Fit,
+                )
+                Text("Rot", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            }
+            if (showCall) {
+                Box(
+                    Modifier.align(Alignment.CenterEnd).size(40.dp).clip(CircleShape).background(ChatCallGreen).clickable(onClick = onCall),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Default.Call, contentDescription = "Call Rot", tint = Color.White, modifier = Modifier.size(20.dp))
+                }
+            } else {
+                Spacer(Modifier.align(Alignment.CenterEnd).width(40.dp))
+            }
         }
+    }
+}
+
+@Composable
+private fun VoiceCallStage(status: String, modifier: Modifier = Modifier) {
+    val chrome = rot()
+    Column(
+        modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Image(
+            painterResource(R.drawable.rot_wave_happy),
+            contentDescription = "Rot",
+            modifier = Modifier.size(168.dp),
+            contentScale = ContentScale.Fit,
+        )
+        Row(
+            Modifier.padding(top = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PinkBrain(28.dp)
+            Text("Rot", fontWeight = FontWeight.Bold, fontSize = 28.sp)
+        }
+        Text(status, color = chrome.muted, fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
     }
 }
 
