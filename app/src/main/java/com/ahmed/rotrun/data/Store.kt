@@ -77,6 +77,7 @@ class RotRunRepository(context: Context) {
     private val billing = PlayBilling(app, ::applyEntitlement, ::toast)
     private val launchFinished = AtomicBoolean(false)
     private var entitlementSettled = false
+    @Volatile private var suppressHomePaywallOnce = false
 
     fun attach(activity: Activity) {
         host = WeakReference(activity)
@@ -231,7 +232,28 @@ class RotRunRepository(context: Context) {
 
     fun back() = update { com.ahmed.rotrun.logic.ShortOnboarding.back(it) }
 
-    fun finishOnboarding() = update { com.ahmed.rotrun.logic.ShortOnboarding.finish(it) }
+    fun finishOnboarding() = update { current ->
+        val finished = com.ahmed.rotrun.logic.ShortOnboarding.finish(current)
+        suppressHomePaywallOnce = true
+        finished
+    }
+
+    fun declineOnboardingAccess() = update { current ->
+        val next = com.ahmed.rotrun.logic.ShortOnboarding.declineAccess(current)
+        if (next.onboardingCompleted) suppressHomePaywallOnce = true
+        next
+    }
+
+    fun leaveOnboardingOffer() = update { current ->
+        suppressHomePaywallOnce = true
+        com.ahmed.rotrun.logic.ShortOnboarding.leaveOffer(current)
+    }
+
+    fun consumeHomePaywallSuppress(): Boolean {
+        val skip = suppressHomePaywallOnce
+        suppressHomePaywallOnce = false
+        return skip
+    }
 
     fun declineAccess() = update { current ->
         val offerMissing = OnboardingStep.OneTimeOffer.skipped(current.copy(yearly70Dismissed = false, premium = false))
@@ -271,7 +293,11 @@ class RotRunRepository(context: Context) {
                     productId = productId,
                     premiumUntil = if (lifetime) Long.MAX_VALUE / 4 else System.currentTimeMillis() + 400L * 24 * 60 * 60 * 1000,
                 )
-                if (!next.onboardingCompleted && OnboardingStep.fromRaw(next.onboardingStep).let {
+                val shortStep = com.ahmed.rotrun.logic.ShortOnboardingStep.fromRaw(next.onboardingStep)
+                if (!next.onboardingCompleted && shortStep.isPaywall()) {
+                    suppressHomePaywallOnce = true
+                    com.ahmed.rotrun.logic.ShortOnboarding.finish(next)
+                } else if (!next.onboardingCompleted && OnboardingStep.fromRaw(next.onboardingStep).let {
                         it == OnboardingStep.GetAccess || it == OnboardingStep.OneTimeOffer || it == OnboardingStep.PurchaseComplete
                     }
                 ) {
@@ -853,7 +879,7 @@ class RotRunRepository(context: Context) {
             onboardingStep = if (json.optBoolean("onboardingCompleted")) {
                 json.optInt("onboardingStep")
             } else {
-                json.optInt("onboardingStep").takeIf { it in 0..3 } ?: 0
+                json.optInt("onboardingStep").takeIf { it in 0..com.ahmed.rotrun.logic.ShortOnboardingStep.OneTimeOffer.raw } ?: 0
             },
             pendingResumeStep = json.optInt("pendingResumeStep", -1).takeIf { it >= 0 },
             premium = json.optBoolean("premium"),

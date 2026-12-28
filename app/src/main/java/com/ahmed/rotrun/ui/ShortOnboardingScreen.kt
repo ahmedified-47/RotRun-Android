@@ -85,7 +85,11 @@ fun ShortOnboardingScreen(repo: RotRunRepository) {
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { repo.refreshAccess() }
     BackHandler(enabled = upgrade || state.onboardingStep > 0) {
-        if (upgrade) upgrade = false else repo.back()
+        when {
+            upgrade -> upgrade = false
+            step == ShortOnboardingStep.OneTimeOffer -> repo.back()
+            else -> repo.back()
+        }
     }
     LaunchedEffect(Unit) { repo.loadInstalled() }
     LaunchedEffect(Unit) {
@@ -98,21 +102,23 @@ fun ShortOnboardingScreen(repo: RotRunRepository) {
     Column(
         Modifier.fillMaxSize().background(chrome.page).statusBarsPadding().navigationBarsPadding(),
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (step != ShortOnboardingStep.Welcome) {
-                Text("‹", color = chrome.blue, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { repo.back() })
+        if (!step.isPaywall()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (step != ShortOnboardingStep.Welcome) {
+                    Text("‹", color = chrome.blue, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { repo.back() })
+                }
+                Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(chrome.line)) {
+                    Box(Modifier.fillMaxWidth(step.progress()).height(6.dp).clip(CircleShape).background(chrome.blue))
+                }
+                Text("${step.raw + 1}/${ShortOnboardingStep.Ready.raw + 1}", color = chrome.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
-            Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(chrome.line)) {
-                Box(Modifier.fillMaxWidth(step.progress()).height(6.dp).clip(CircleShape).background(chrome.blue))
-            }
-            Text("${step.raw + 1}/${ShortOnboardingStep.entries.size}", color = chrome.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
         Column(
-            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 22.dp),
+            Modifier.weight(1f).fillMaxWidth().padding(horizontal = if (step.isPaywall()) 0.dp else 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             when (step) {
@@ -249,8 +255,29 @@ fun ShortOnboardingScreen(repo: RotRunRepository) {
                         modifier = Modifier.padding(top = 8.dp),
                     )
                     Spacer(Modifier.weight(1f))
-                    PrimaryButton("Start RotRun") { repo.finishOnboarding() }
+                    PrimaryButton("Start RotRun") { repo.advance() }
                     Spacer(Modifier.height(16.dp))
+                }
+                ShortOnboardingStep.GetAccess -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    GetAccessPaywall(
+                        state = state,
+                        showClose = true,
+                        showDiscountLink = true,
+                        onClose = { repo.declineOnboardingAccess() },
+                        onDiscount = { repo.declineOnboardingAccess() },
+                        onPurchase = repo::purchase,
+                        onRestore = repo::restore,
+                        selected = plan,
+                        onSelect = { plan = it },
+                    )
+                }
+                ShortOnboardingStep.OneTimeOffer -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    OneTimeOffer(
+                        onRedeem = { repo.purchase(Products.YEARLY70) },
+                        onOther = { repo.back() },
+                        showClose = true,
+                        onClose = { repo.leaveOnboardingOffer() },
+                    )
                 }
             }
         }

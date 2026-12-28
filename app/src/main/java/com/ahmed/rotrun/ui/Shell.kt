@@ -64,7 +64,6 @@ import com.ahmed.rotrun.data.RotRunRepository
 import com.ahmed.rotrun.data.UiPulse
 import com.ahmed.rotrun.logic.BrainHealthLevel
 import com.ahmed.rotrun.logic.PaywallGate
-import com.ahmed.rotrun.logic.PlayCatalog
 import com.ahmed.rotrun.logic.Products
 import com.ahmed.rotrun.logic.Scoring
 import kotlinx.coroutines.delay
@@ -156,7 +155,11 @@ private fun MainShell(repo: RotRunRepository) {
     val screenMinutes = if (usage.authorized) (usage.todaySeconds / 60).toInt() else null
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         repo.onForeground()
-        if (com.ahmed.rotrun.logic.PaywallGate.shows && !repo.state.value.premiumActive() && !offerNow) upgrade = true
+        if (repo.consumeHomePaywallSuppress()) {
+            upgrade = false
+        } else if (com.ahmed.rotrun.logic.PaywallGate.shows && !repo.state.value.premiumActive() && !offerNow) {
+            upgrade = true
+        }
     }
     LaunchedEffect(Unit) {
         repo.pulses.collect { pulse ->
@@ -239,7 +242,7 @@ private fun MainShell(repo: RotRunRepository) {
                     showDiscountLink = false,
                     onClose = {
                         upgrade = false
-                        if (!state.yearly70Dismissed && PlayCatalog.quote(Products.YEARLY70) != null) offer = true
+                        if (!state.yearly70Dismissed) offer = true
                     },
                     onDiscount = {},
                     onPurchase = repo::purchase,
