@@ -62,17 +62,20 @@ private val focusChoices = listOf(
 fun FocusChooser(onClose: () -> Unit, repo: RotRunRepository) {
     val state by repo.state.collectAsState()
     var choice by remember { mutableStateOf(focusChoices[1]) }
-    var scope by remember { mutableStateOf("all") }
+    var scope by remember { mutableStateOf(if (state.premiumActive()) "all" else "brainrot") }
     var legendary by remember { mutableStateOf(false) }
     var appsOpen by remember { mutableStateOf(false) }
     val chrome = rot()
     val excluded = state.excluded.size
     val except = if (excluded == 0) "No Excluded Apps are set." else "$excluded Excluded Apps stay open."
+    val premium = state.premiumActive()
     val blockStatus = when {
-        scope == "all" -> "Blocks every app except Excluded Apps. $except"
+        scope == "all" && premium -> "Blocks every app except Excluded Apps. $except"
+        scope == "all" -> "All Apps Focus is Premium. Free includes 1 blocked app."
         state.appLists.any { it.apps.isNotEmpty() } || state.blockers.any { it.apps.isNotEmpty() } ->
             "Blocks the apps on your Block list. $except"
-        else -> "No Block apps are picked, so Focus falls back to All Apps. $except"
+        premium -> "No Block apps are picked, so Focus falls back to All Apps. $except"
+        else -> "Pick 1 app on Block to use Focus. $except"
     }
     Column(
         Modifier.fillMaxSize().background(chrome.page).statusBarsPadding().navigationBarsPadding(),
@@ -132,7 +135,15 @@ fun FocusChooser(onClose: () -> Unit, repo: RotRunRepository) {
                             Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Change apps", tint = chrome.muted, modifier = Modifier.size(18.dp))
                         }
                         DropdownMenu(expanded = appsOpen, onDismissRequest = { appsOpen = false }) {
-                            DropdownMenuItem(text = { Text("All Apps") }, onClick = { scope = "all"; appsOpen = false })
+                            DropdownMenuItem(text = { Text("All Apps") }, onClick = {
+                                appsOpen = false
+                                if (premium) {
+                                    scope = "all"
+                                } else {
+                                    repo.toast(com.ahmed.rotrun.logic.BlockRules.FREE_LIMIT_MESSAGE)
+                                    repo.requestPaywall()
+                                }
+                            })
                             DropdownMenuItem(text = { Text("Brainrot Apps") }, onClick = { scope = "brainrot"; appsOpen = false })
                         }
                     }
@@ -192,7 +203,7 @@ fun FocusOverlay(session: FocusSession, repo: RotRunRepository) {
         AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(168.dp))
         Text("Focus Mode", color = chrome.ink, fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = Nunito, modifier = Modifier.padding(top = 16.dp))
         Text(
-            if (session.scope == "brainrot") "Brainrot Apps are blocked" else "All Apps are blocked",
+            if (session.scope == "brainrot" || !repo.state.value.premiumActive()) "Brainrot Apps are blocked" else "All Apps are blocked",
             color = chrome.muted,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,

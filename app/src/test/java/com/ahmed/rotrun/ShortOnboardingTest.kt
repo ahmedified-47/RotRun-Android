@@ -48,8 +48,8 @@ class ShortOnboardingTest {
     }
 
     @Test
-    fun onboardingFreeLimitDoesNotOpenThePaywall() {
-        assertFalse(ShortOnboarding.freeLimitOpensPaywall())
+    fun onboardingFreeLimitOpensThePaywall() {
+        assertTrue(ShortOnboarding.freeLimitOpensPaywall())
     }
 
     @Test

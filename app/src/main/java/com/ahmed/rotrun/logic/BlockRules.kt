@@ -60,10 +60,10 @@ object BlockRules {
         }
     }
 
-    /** Free tier keeps the first distinct package. Premium, or a paywall that is off, keeps all of them. */
-    fun freeAllowed(ordered: List<String>, premium: Boolean, paywall: Boolean): Set<String> {
+    /** Free tier keeps the first distinct package. Premium keeps all of them. */
+    fun freeAllowed(ordered: List<String>, premium: Boolean): Set<String> {
         val unique = ordered.filter { it.isNotBlank() }.distinct()
-        if (!paywall || premium) return unique.toSet()
+        if (premium) return unique.toSet()
         return unique.take(FREE_APP_LIMIT).toSet()
     }
 
@@ -72,9 +72,14 @@ object BlockRules {
         proposed: Set<String>,
         excluded: Set<String>,
         premium: Boolean,
-        paywall: Boolean,
     ): Boolean {
-        if (!paywall || premium) return false
+        if (premium) return false
         return ((existing + proposed) - excluded).size > FREE_APP_LIMIT
+    }
+
+    /** All-Apps Focus is Premium. Free Focus can cover only the allowed blocked apps. */
+    fun focusGate(allApps: Boolean, brainrot: Set<String>, allowed: Set<String>, premium: Boolean): FocusGate {
+        if (premium) return FocusGate(allApps = allApps, brainrot = brainrot)
+        return FocusGate(allApps = false, brainrot = brainrot.intersect(allowed).ifEmpty { allowed })
     }
 }

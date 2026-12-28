@@ -27,8 +27,8 @@ enum class ShortOnboardingStep(val raw: Int) {
 }
 
 object ShortOnboarding {
-    /** Beta onboarding shows the free-limit message and does not open the paywall. */
-    fun freeLimitOpensPaywall(): Boolean = false
+    /** A second blocked app during signup opens the upgrade paywall. */
+    fun freeLimitOpensPaywall(): Boolean = true
 
     fun advance(state: SavedState, signedIn: Boolean = true): SavedState {
         if (state.onboardingCompleted) return state

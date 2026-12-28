@@ -54,11 +54,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
-import com.ahmed.rotrun.data.AppList
 import com.ahmed.rotrun.data.DeviceAccessReader
 import com.ahmed.rotrun.data.RotRunRepository
+import com.ahmed.rotrun.data.UiPulse
 import com.ahmed.rotrun.logic.BlockRules
 import com.ahmed.rotrun.logic.BrainHealthLevel
+import com.ahmed.rotrun.logic.PaywallGate
+import com.ahmed.rotrun.logic.Products
 import com.ahmed.rotrun.logic.ProfilePhoto
 import com.ahmed.rotrun.logic.ShortOnboardingStep
 import kotlinx.coroutines.CoroutineScope
@@ -76,13 +78,23 @@ fun ShortOnboardingScreen(repo: RotRunRepository) {
     val context = LocalContext.current
     var picking by remember { mutableStateOf(false) }
     var signNote by remember { mutableStateOf<String?>(null) }
+    var upgrade by remember { mutableStateOf(false) }
+    var plan by remember { mutableStateOf(Products.YEARLY) }
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         repo.refreshAccess()
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { repo.refreshAccess() }
-    BackHandler(enabled = state.onboardingStep > 0) { repo.back() }
+    BackHandler(enabled = upgrade || state.onboardingStep > 0) {
+        if (upgrade) upgrade = false else repo.back()
+    }
     LaunchedEffect(Unit) { repo.loadInstalled() }
+    LaunchedEffect(Unit) {
+        repo.pulses.collect { pulse ->
+            if (pulse == UiPulse.OpenPaywall) upgrade = true
+        }
+    }
 
+    Box(Modifier.fillMaxSize()) {
     Column(
         Modifier.fillMaxSize().background(chrome.page).statusBarsPadding().navigationBarsPadding(),
     ) {
@@ -212,16 +224,9 @@ fun ShortOnboardingScreen(repo: RotRunRepository) {
                             selected = selected,
                             onDismiss = { picking = false },
                             onSave = { chosen ->
-                                repo.update { current ->
-                                    val lists = current.appLists.ifEmpty { listOf(AppList("list.brainmelt", "RotRun Apps")) }.map { list ->
-                                        if (list.id == "list.brainmelt") list.copy(apps = chosen) else list
-                                    }
-                                    current.copy(
-                                        appLists = lists,
-                                        blockers = current.blockers.map { if (it.id == "brick") it.copy(apps = chosen) else it },
-                                    )
-                                }
-                                picking = false
+                                val brick = state.blockers.firstOrNull { it.id == "brick" }
+                                    ?: com.ahmed.rotrun.data.Blocker(id = "brick", name = "Brick Mode", mode = "allDay")
+                                if (repo.saveBlocker(brick.copy(apps = chosen))) picking = false
                             },
                             exceedsCap = { proposed -> repo.wouldExceedFreeCap(proposed, exceptBlocker = "brick", exceptList = "list.brainmelt") },
                             onUpgrade = {
@@ -249,6 +254,22 @@ fun ShortOnboardingScreen(repo: RotRunRepository) {
                 }
             }
         }
+    }
+    if (upgrade && PaywallGate.shows && !state.premiumActive()) {
+        Column(Modifier.fillMaxSize().background(rot().page).statusBarsPadding().verticalScroll(rememberScrollState())) {
+            GetAccessPaywall(
+                state = state,
+                showClose = true,
+                showDiscountLink = false,
+                onClose = { upgrade = false },
+                onDiscount = { upgrade = false },
+                onPurchase = repo::purchase,
+                onRestore = repo::restore,
+                selected = plan,
+                onSelect = { plan = it },
+            )
+        }
+    }
     }
 }
 

@@ -274,7 +274,12 @@ fun BlockScreen(state: SavedState, installed: List<TrackedApp>, repo: RotRunRepo
                 if (repo.saveBlocker(current.copy(apps = chosen))) pickBrick = false
             },
             exceedsCap = { proposed -> repo.wouldExceedFreeCap(proposed, exceptBlocker = current.id, exceptList = current.appListId) },
-            onUpgrade = { repo.toast(BlockRules.FREE_LIMIT_MESSAGE); repo.requestPaywall() },
+            onUpgrade = {
+                pickBrick = false
+                editing = null
+                repo.toast(BlockRules.FREE_LIMIT_MESSAGE)
+                repo.requestPaywall()
+            },
         )
     }
     if (listsOpen) {
@@ -319,7 +324,11 @@ fun BlockScreen(state: SavedState, installed: List<TrackedApp>, repo: RotRunRepo
             },
             onDelete = { confirmDelete = it },
             exceedsCap = { proposed, exceptBlocker, exceptList -> repo.wouldExceedFreeCap(proposed, exceptBlocker, exceptList) },
-            onUpgrade = { repo.toast(BlockRules.FREE_LIMIT_MESSAGE); repo.requestPaywall() },
+            onUpgrade = {
+                editing = null
+                repo.toast(BlockRules.FREE_LIMIT_MESSAGE)
+                repo.requestPaywall()
+            },
         )
     }
     editingList?.let { list ->
@@ -328,7 +337,11 @@ fun BlockScreen(state: SavedState, installed: List<TrackedApp>, repo: RotRunRepo
             installed,
             onDismiss = { editingList = null },
             exceedsCap = { proposed -> repo.wouldExceedFreeCap(proposed, exceptList = list.id) },
-            onUpgrade = { repo.toast(BlockRules.FREE_LIMIT_MESSAGE); repo.requestPaywall() },
+            onUpgrade = {
+                editingList = null
+                repo.toast(BlockRules.FREE_LIMIT_MESSAGE)
+                repo.requestPaywall()
+            },
         ) { list ->
             val saved = repo.saveList(list)
             if (saved) editingList = null

@@ -76,6 +76,7 @@ class RotRunRepository(context: Context) {
     val backend = Backend(app, this)
     private val billing = PlayBilling(app, ::applyEntitlement, ::toast)
     private val launchFinished = AtomicBoolean(false)
+    private var entitlementSettled = false
 
     fun attach(activity: Activity) {
         host = WeakReference(activity)
@@ -218,10 +219,11 @@ class RotRunRepository(context: Context) {
     fun applyRemoteBlocks(lists: List<AppList>, blockers: List<Blocker>) {
         if (lists.isEmpty() && blockers.isEmpty()) return
         update { current ->
-            current.copy(
+            val next = current.copy(
                 appLists = lists.ifEmpty { current.appLists },
                 blockers = blockers.ifEmpty { current.blockers },
             )
+            if (entitlementSettled && !next.premiumActive()) clampFreeBlocks(next) else next
         }
     }
 
@@ -279,7 +281,12 @@ class RotRunRepository(context: Context) {
                 }
             }
         }
-        if (active) toast("RotRun Premium is on.")
+        entitlementSettled = true
+        if (active) {
+            toast("RotRun Premium is on.")
+        } else {
+            update { clampFreeBlocks(it) }
+        }
     }
 
     fun saveBlocker(blocker: Blocker): Boolean {
@@ -332,6 +339,11 @@ class RotRunRepository(context: Context) {
     }
 
     fun startFocus(targetMinutes: Int?, legendary: Boolean, scopeName: String) {
+        if (!_state.value.premiumActive() && scopeName != "brainrot") {
+            toast(BlockRules.FREE_LIMIT_MESSAGE)
+            requestPaywall()
+            return
+        }
         val session = FocusSession(
             startedAt = System.currentTimeMillis(),
             targetMinutes = if (legendary) null else targetMinutes,
@@ -580,7 +592,8 @@ class RotRunRepository(context: Context) {
             current.blockers.forEach { addAll(it.packageOrder()) }
             current.appLists.forEach { list -> addAll(list.apps.map { it.packageName }) }
         }
-        val allowed = BlockRules.freeAllowed(ordered, current.premiumActive(), PaywallGate.shows)
+        val premium = current.premiumActive()
+        val allowed = BlockRules.freeAllowed(ordered, premium)
         val windows = current.blockers.map { blocker ->
             val active = blocker.apps.ifEmpty {
                 current.appLists.firstOrNull { it.id == blocker.appListId }?.apps.orEmpty()
@@ -595,7 +608,12 @@ class RotRunRepository(context: Context) {
             )
         }
         val focus = current.focus?.let {
-            BlockRules.FocusGate(allApps = it.scope != "brainrot", brainrot = brickPackages(current))
+            BlockRules.focusGate(
+                allApps = it.scope != "brainrot",
+                brainrot = brickPackages(current),
+                allowed = allowed,
+                premium = premium,
+            )
         }
         val lockout = if (lockedOut()) allowed else null
         val nowMillis = System.currentTimeMillis()
@@ -631,7 +649,27 @@ class RotRunRepository(context: Context) {
                 addAll(list.apps.map { it.packageName })
             }
         }
-        return BlockRules.overFreeCap(existing, proposed, excluded, current.premiumActive(), PaywallGate.shows)
+        return BlockRules.overFreeCap(existing, proposed, excluded, current.premiumActive())
+    }
+
+    private fun clampFreeBlocks(current: SavedState): SavedState {
+        if (current.premiumActive()) return current
+        val excluded = current.excluded.map { it.packageName }.toSet()
+        val ordered = buildList {
+            current.blockers.forEach { addAll(it.packageOrder()) }
+            current.appLists.forEach { list -> addAll(list.apps.map { it.packageName }) }
+        }
+        val allowed = BlockRules.freeAllowed(ordered, premium = false)
+        fun keep(apps: List<TrackedApp>) = apps.filter { it.packageName in allowed || it.packageName in excluded }
+        return current.copy(
+            appLists = current.appLists.map { it.copy(apps = keep(it.apps)) },
+            blockers = current.blockers.map { blocker ->
+                blocker.copy(
+                    apps = keep(blocker.apps),
+                    modeApps = blocker.modeApps.mapValues { keep(it.value) },
+                )
+            },
+        )
     }
 
     private fun considerBatteryPrompt(state: SavedState) {

@@ -88,12 +88,61 @@ class BlockRulesTest {
 
     @Test
     fun freeTierKeepsOneApp() {
-        assertEquals(setOf("com.instagram.android"), BlockRules.freeAllowed(listOf("com.instagram.android", "com.zhiliaoapp.musically"), premium = false, paywall = true))
-        assertEquals(setOf("com.instagram.android", "com.zhiliaoapp.musically"), BlockRules.freeAllowed(listOf("com.instagram.android", "com.zhiliaoapp.musically"), premium = true, paywall = true))
-        assertEquals(setOf("com.instagram.android", "com.zhiliaoapp.musically"), BlockRules.freeAllowed(listOf("com.instagram.android", "com.zhiliaoapp.musically"), premium = false, paywall = false))
-        assertTrue(BlockRules.overFreeCap(emptySet(), setOf("a", "b"), emptySet(), premium = false, paywall = true))
-        assertFalse(BlockRules.overFreeCap(setOf("a"), setOf("a"), emptySet(), premium = false, paywall = true))
-        assertFalse(BlockRules.overFreeCap(emptySet(), setOf("maps"), setOf("maps"), premium = false, paywall = true))
+        assertEquals(setOf("com.instagram.android"), BlockRules.freeAllowed(listOf("com.instagram.android", "com.zhiliaoapp.musically"), premium = false))
+        assertEquals(setOf("com.instagram.android", "com.zhiliaoapp.musically"), BlockRules.freeAllowed(listOf("com.instagram.android", "com.zhiliaoapp.musically"), premium = true))
+        assertTrue(BlockRules.overFreeCap(emptySet(), setOf("a", "b"), emptySet(), premium = false))
+        assertFalse(BlockRules.overFreeCap(emptySet(), setOf("a", "b"), emptySet(), premium = true))
+        assertFalse(BlockRules.overFreeCap(setOf("a"), setOf("a"), emptySet(), premium = false))
+        assertFalse(BlockRules.overFreeCap(emptySet(), setOf("maps"), setOf("maps"), premium = false))
+    }
+
+    @Test
+    fun freeFocusCannotCoverASecondApp() {
+        val allowed = setOf("com.instagram.android")
+        val freeAll = BlockRules.focusGate(allApps = true, brainrot = emptySet(), allowed = allowed, premium = false)
+        assertFalse(freeAll.allApps)
+        assertEquals(allowed, freeAll.brainrot)
+        assertTrue(
+            BlockRules.isBlocked(
+                packageName = "com.instagram.android",
+                safety = emptySet(),
+                excluded = emptySet(),
+                focus = freeAll,
+                unlockUntil = 0,
+                nowMillis = 0,
+                now = tuesdayMorning,
+                usageSeconds = 0,
+                windows = emptyList(),
+            ),
+        )
+        assertFalse(
+            BlockRules.isBlocked(
+                packageName = "com.android.chrome",
+                safety = emptySet(),
+                excluded = emptySet(),
+                focus = freeAll,
+                unlockUntil = 0,
+                nowMillis = 0,
+                now = tuesdayMorning,
+                usageSeconds = 0,
+                windows = emptyList(),
+            ),
+        )
+        val premiumAll = BlockRules.focusGate(allApps = true, brainrot = emptySet(), allowed = allowed, premium = true)
+        assertTrue(premiumAll.allApps)
+        assertTrue(
+            BlockRules.isBlocked(
+                packageName = "com.android.chrome",
+                safety = emptySet(),
+                excluded = emptySet(),
+                focus = premiumAll,
+                unlockUntil = 0,
+                nowMillis = 0,
+                now = tuesdayMorning,
+                usageSeconds = 0,
+                windows = emptyList(),
+            ),
+        )
     }
 
     @Test

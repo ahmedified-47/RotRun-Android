@@ -79,7 +79,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import com.ahmed.rotrun.data.AppList
 import com.ahmed.rotrun.data.UsageReader
 import com.ahmed.rotrun.data.OnboardingStep
 import com.ahmed.rotrun.data.RotRunRepository
@@ -1026,13 +1025,9 @@ private fun SelectApps(state: SavedState, installed: List<TrackedApp>, repo: Rot
             selected = selected,
             onDismiss = { picking = false },
             onSave = { chosen ->
-                repo.update { current ->
-                    val lists = current.appLists.ifEmpty { listOf(AppList("list.brainmelt", "RotRun Apps")) }.map { list ->
-                        if (list.id == "list.brainmelt") list.copy(apps = chosen) else list
-                    }
-                    current.copy(appLists = lists, blockers = current.blockers.map { if (it.id == "brick") it.copy(apps = chosen) else it })
-                }
-                picking = false
+                val brick = state.blockers.firstOrNull { it.id == "brick" }
+                    ?: com.ahmed.rotrun.data.Blocker(id = "brick", name = "Brick Mode", mode = "allDay")
+                if (repo.saveBlocker(brick.copy(apps = chosen))) picking = false
             },
             exceedsCap = { proposed -> repo.wouldExceedFreeCap(proposed, exceptBlocker = "brick", exceptList = "list.brainmelt") },
             onUpgrade = {
