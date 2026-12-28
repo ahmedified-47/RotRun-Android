@@ -12,6 +12,10 @@ data class PlanQuote(
     val renewalFormatted: String?,
     val renewalMicros: Long?,
     val offerToken: String,
+    val offerId: String? = null,
+    val basePlanId: String? = null,
+    val regularFormatted: String? = null,
+    val regularMicros: Long? = null,
 )
 
 object PlayCatalog {

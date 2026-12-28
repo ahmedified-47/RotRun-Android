@@ -14,6 +14,7 @@ import com.android.billingclient.api.PurchasesUpdatedListener
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
 import com.ahmed.rotrun.logic.CatalogStatus
+import com.ahmed.rotrun.logic.OfferQuotes
 import com.ahmed.rotrun.logic.PaywallGate
 import com.ahmed.rotrun.logic.PlanQuote
 import com.ahmed.rotrun.logic.PlayCatalog
@@ -58,15 +59,24 @@ class PlayBilling(
 
     fun buy(activity: Activity, planId: String) {
         if (!PaywallGate.shows) return
-        val quote = PlayCatalog.quote(planId)
+        val quote = if (planId == Products.YEARLY70) {
+            OfferQuotes.screenTwoQuote(PlayCatalog.plans.value)
+        } else {
+            PlayCatalog.quote(planId)
+        }
         val product = details[planId]
-        if (quote == null || product == null) {
+        val token = OfferQuotes.billingToken(planId, quote)
+        if (quote == null || product == null || product.productId != planId || token == null) {
+            onMessage("Google Play doesn’t have this plan on this account yet.")
+            return
+        }
+        if (planId == Products.YEARLY70 && product.productId != Products.YEARLY70) {
             onMessage("Google Play doesn’t have this plan on this account yet.")
             return
         }
         val params = BillingFlowParams.ProductDetailsParams.newBuilder()
             .setProductDetails(product)
-            .apply { if (quote.offerToken.isNotEmpty()) setOfferToken(quote.offerToken) }
+            .apply { if (token.isNotEmpty()) setOfferToken(token) }
             .build()
         val flow = BillingFlowParams.newBuilder()
             .setProductDetailsParamsList(listOf(params))
@@ -131,75 +141,45 @@ class PlayBilling(
         details.clear()
         val quotes = LinkedHashMap<String, PlanQuote>()
         products.forEach { product ->
-            if (product.productType == BillingClient.ProductType.INAPP && product.productId == Products.LIFETIME) {
-                val offer = product.oneTimePurchaseOfferDetails ?: return@forEach
-                details[Products.LIFETIME] = product
-                quotes[Products.LIFETIME] = PlanQuote(
-                    id = Products.LIFETIME,
-                    formattedPrice = offer.formattedPrice,
-                    priceMicros = offer.priceAmountMicros,
-                    renewalFormatted = null,
-                    renewalMicros = null,
-                    offerToken = "",
-                )
-                return@forEach
+            when (product.productId) {
+                Products.LIFETIME -> {
+                    val offer = lifetimeOffer(product) ?: return@forEach
+                    val quote = OfferQuotes.lifetimeQuote(
+                        offer.purchaseOptionId,
+                        offer.formattedPrice,
+                        offer.priceAmountMicros,
+                        offer.offerToken.orEmpty(),
+                    ) ?: return@forEach
+                    details[Products.LIFETIME] = product
+                    quotes[Products.LIFETIME] = quote
+                }
+                Products.MONTHLY, Products.YEARLY, Products.YEARLY70 -> {
+                    val offers = product.subscriptionOfferDetails.orEmpty().map { offer ->
+                        OfferQuotes.Offer(
+                            basePlanId = offer.basePlanId,
+                            offerId = offer.offerId,
+                            tags = offer.offerTags.orEmpty(),
+                            phases = offer.pricingPhases.pricingPhaseList.orEmpty().map { phase ->
+                                OfferQuotes.Phase(phase.priceAmountMicros, phase.formattedPrice.orEmpty())
+                            },
+                            offerToken = offer.offerToken.orEmpty(),
+                        )
+                    }
+                    val quote = OfferQuotes.subscriptionQuote(product.productId, offers) ?: return@forEach
+                    details[product.productId] = product
+                    quotes[product.productId] = quote
+                }
             }
-            val offers = product.subscriptionOfferDetails.orEmpty()
-            if (product.productId == Products.SUBSCRIPTION) {
-                mapBasePlans(product, offers, quotes)
-            } else {
-                val offer = offers.firstOrNull() ?: return@forEach
-                val quote = quoteFor(product.productId, offer) ?: return@forEach
-                details[product.productId] = product
-                quotes[product.productId] = quote
-            }
-        }
-        val tagged = products.firstOrNull { it.productId == Products.SUBSCRIPTION }
-            ?.subscriptionOfferDetails
-            ?.firstOrNull { offer ->
-                offer.offerTags.any { it.equals("yearly70", true) } || offer.offerId?.contains("70") == true
-            }
-        val yearly70 = tagged?.let { quoteFor(Products.YEARLY70, it) }
-        if (yearly70 != null && quotes[Products.YEARLY70] == null) {
-            details[Products.YEARLY70] = products.first { it.productId == Products.SUBSCRIPTION }
-            quotes[Products.YEARLY70] = yearly70
         }
         PlayCatalog.plans.value = quotes
         PlayCatalog.status.value = if (quotes.isEmpty()) CatalogStatus.Unavailable else CatalogStatus.Ready
     }
 
-    private fun mapBasePlans(
-        product: ProductDetails,
-        offers: List<ProductDetails.SubscriptionOfferDetails>,
-        quotes: MutableMap<String, PlanQuote>,
-    ) {
-        fun pick(base: String, planId: String) {
-            val match = offers.filter { it.basePlanId == base }
-            val regular = match.filterNot { offer ->
-                offer.offerTags.any { it.contains("70", true) } || offer.offerId?.contains("70") == true
-            }
-            val offer = regular.firstOrNull { it.offerId != null } ?: regular.firstOrNull() ?: return
-            val quote = quoteFor(planId, offer) ?: return
-            details[planId] = product
-            quotes[planId] = quote
-        }
-        pick("monthly", Products.MONTHLY)
-        pick("yearly", Products.YEARLY)
-    }
-
-    private fun quoteFor(id: String, offer: ProductDetails.SubscriptionOfferDetails): PlanQuote? {
-        val phases = offer.pricingPhases.pricingPhaseList
-        val first = phases.firstOrNull() ?: return null
-        val last = phases.last()
-        val renewal = if (phases.size > 1 && last.priceAmountMicros != first.priceAmountMicros) last else null
-        return PlanQuote(
-            id = id,
-            formattedPrice = first.formattedPrice,
-            priceMicros = first.priceAmountMicros,
-            renewalFormatted = renewal?.formattedPrice,
-            renewalMicros = renewal?.priceAmountMicros,
-            offerToken = offer.offerToken,
-        )
+    private fun lifetimeOffer(product: ProductDetails): ProductDetails.OneTimePurchaseOfferDetails? {
+        val listed = product.oneTimePurchaseOfferDetailsList.orEmpty()
+        return listed.firstOrNull { it.purchaseOptionId.equals(OfferQuotes.LIFETIME_OPTION, ignoreCase = true) }
+            ?: listed.singleOrNull()
+            ?: product.oneTimePurchaseOfferDetails
     }
 
     private fun queryOwned(announce: Boolean = false) {
