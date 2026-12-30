@@ -32,6 +32,11 @@ object OfferQuotes {
         }
         val onBase = offers.filter { it.basePlanId.equals(baseId, ignoreCase = true) }
         val listedBase = onBase.firstOrNull { it.offerId.isNullOrBlank() }
+            ?: if (productId == Products.MONTHLY) {
+                onBase.maxByOrNull { offer -> offer.phases.maxOfOrNull { phase -> phase.priceMicros } ?: 0L }
+            } else {
+                null
+            }
         val intro = when (productId) {
             Products.YEARLY70 -> namedPaidOffer(onBase, FIRST_YEAR_70)
             Products.YEARLY -> namedPaidOffer(onBase, FIRST_YEAR) ?: singlePaidIntro(onBase)

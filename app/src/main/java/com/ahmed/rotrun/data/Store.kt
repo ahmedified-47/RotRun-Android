@@ -112,8 +112,13 @@ class RotRunRepository(context: Context) {
 
     fun requestPaywall() {
         if (!PaywallGate.shows) return
+        billing.refresh()
         _paywallRequests.value = _paywallRequests.value + 1
         _pulses.tryEmit(UiPulse.OpenPaywall)
+    }
+
+    fun refreshCatalog() {
+        billing.refresh()
     }
 
     fun clearToast() {

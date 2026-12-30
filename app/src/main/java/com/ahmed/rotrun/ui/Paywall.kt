@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,6 +35,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ahmed.rotrun.data.RotRunGraph
 import com.ahmed.rotrun.data.SavedState
 import com.ahmed.rotrun.logic.CatalogStatus
 import com.ahmed.rotrun.logic.OfferQuotes
@@ -57,6 +59,9 @@ fun GetAccessPaywall(
     val chrome = rot()
     var legal by remember { mutableStateOf<String?>(null) }
     LegalDialog(legal) { legal = null }
+    LaunchedEffect(Unit) {
+        if (RotRunGraph.ready()) RotRunGraph.repo.refreshCatalog()
+    }
     Column(Modifier.fillMaxWidth().background(chrome.page).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (showClose) {
@@ -154,6 +159,9 @@ fun OneTimeOffer(
     val chrome = rot()
     var legal by remember { mutableStateOf<String?>(null) }
     LegalDialog(legal) { legal = null }
+    LaunchedEffect(Unit) {
+        if (RotRunGraph.ready()) RotRunGraph.repo.refreshCatalog()
+    }
     Column(Modifier.fillMaxWidth().background(chrome.page).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (showClose) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

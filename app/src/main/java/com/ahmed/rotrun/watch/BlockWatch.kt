@@ -44,6 +44,8 @@ class BlockWatchService : Service() {
     private var overlay: View? = null
     private var shownFor: String? = null
     private var lastFocusWidget = 0L
+    private var lastNotice: String? = null
+    private var foregroundStarted = false
     private val tick = object : Runnable {
         override fun run() {
             checkForeground()
@@ -68,6 +70,8 @@ class BlockWatchService : Service() {
         if (live === this) live = null
         handler.removeCallbacks(tick)
         hideOverlay()
+        foregroundStarted = false
+        lastNotice = null
         super.onDestroy()
     }
 
@@ -81,12 +85,15 @@ class BlockWatchService : Service() {
     }
 
     private fun startInForeground(text: String = "RotRun is watching the apps you chose.") {
+        if (foregroundStarted && text == lastNotice) return
         val notification = buildNotification(text)
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        foregroundStarted = true
+        lastNotice = text
     }
 
     private fun checkForeground() {

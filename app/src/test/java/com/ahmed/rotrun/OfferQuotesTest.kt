@@ -140,6 +140,14 @@ class OfferQuotesTest {
     }
 
     @Test
+    fun monthlyUsesTheReturnedOfferWhenPlayOmitsABlankBaseOfferId() {
+        val monthly = offer("monthly", "monthly-base", emptyList(), 19_990_000L, "A$19.99", "m")
+        val quote = OfferQuotes.subscriptionQuote(Products.MONTHLY, listOf(monthly))
+        assertEquals("A$19.99", quote?.formattedPrice)
+        assertEquals("m", quote?.offerToken)
+    }
+
+    @Test
     fun yearlyUsesTheBasePhaseWhenPlayReturnsNoIntroOffer() {
         val base = offer("yearly", null, emptyList(), 249_990_000L, "A$249.99", "base")
         val quote = OfferQuotes.subscriptionQuote(Products.YEARLY, listOf(base))
