@@ -11,7 +11,7 @@ object InterventionCopy {
         ShieldCopy("how-many-hours", "How many hours on {app}?", "{app} has eaten more of your year than you think.", "Go reclaim some."),
         ShieldCopy("future-self", "Your future self begs you to close {app}", "Five years from now, will you wish you'd spent more time on {app}?", "Exactly."),
         ShieldCopy("touch-grass", "Go touch grass, not {app}", "{app} will be there forever.", "The afternoon won't."),
-        ShieldCopy("brain-rest", "Your brain needs rest, not {app}", "Screens now means worse sleep later.", "Put it down and wind down."),
+        ShieldCopy("feverish", "Feverish {app} scrolling", "Your brain is begging for a break.", "Listen to it."),
         ShieldCopy("how-much-today", "How much {app} do you need today?", "You've had your fill.", "The rest is just scrolling for scrolling's sake."),
         ShieldCopy("zoned-out", "Zoned out on {app} again?", "Twenty minutes will vanish and you won't remember any of them.", "Snap out of it."),
         ShieldCopy("not-again", "Not {app} again", "Even your brain is mad about this one.", "Prove it wrong. Close the app."),
@@ -94,10 +94,20 @@ object SupportCopy {
     )
 }
 
-data class BlockerPreset(val title: String, val subtitle: String, val tags: List<String>, val start: Int, val end: Int, val days: List<Int>)
+data class BlockerPreset(
+    val title: String,
+    val subtitle: String,
+    val tags: List<String>,
+    val start: Int,
+    val end: Int,
+    val days: List<Int>,
+    val mode: String = "schedule",
+    val limitMinutes: Int = 30,
+)
 
 object Presets {
     val catalog = listOf(
+        BlockerPreset("Daily Limit", "30 min a day, then blocked", listOf("30m", "Every Day"), 0, 0, (0..6).toList(), mode = "dailyLimit", limitMinutes = 30),
         BlockerPreset("Bedtime", "Power down for sleep", listOf("10pm-7am", "Every Day"), 22, 7, (0..6).toList()),
         BlockerPreset("Touch Grass", "Weekend brain reset", listOf("10am-2pm", "Weekends"), 10, 14, listOf(0, 6)),
         BlockerPreset("Evening Wind Down", "Wind down for bed", listOf("8pm-11pm", "Every Day"), 20, 23, (0..6).toList()),

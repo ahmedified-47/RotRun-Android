@@ -5,6 +5,8 @@ import com.ahmed.rotrun.logic.BrainRank
 import com.ahmed.rotrun.logic.Products
 import com.ahmed.rotrun.logic.Scoring
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
@@ -84,5 +86,67 @@ class ScoringTest {
         assertEquals("5m", Scoring.formatDuration(5 * 60L))
         assertEquals("2h", Scoring.formatDuration(2 * 3600L))
         assertEquals("2h 1m", Scoring.formatDuration(2 * 3600L + 60L))
+    }
+
+    @Test
+    fun screenTimeComparisonPercentUsesFloatMath() {
+        val today = 2 * 3600L + 60L
+        val average = 4 * 3600L
+        assertEquals(50, Scoring.diffPercent(today, average))
+        assertEquals(
+            "Today you’ve spent 50% less screen time than your 7-day average.",
+            Scoring.comparisonLine(today, average),
+        )
+        assertEquals(25, Scoring.diffPercent(5 * 3600L, 4 * 3600L))
+        assertEquals(
+            "Today you’ve spent 25% more screen time than your 7-day average.",
+            Scoring.comparisonLine(5 * 3600L, 4 * 3600L),
+        )
+        assertEquals(0, Scoring.diffPercent(average, average))
+        assertEquals(
+            "Today you’ve spent 0% less screen time than your 7-day average.",
+            Scoring.comparisonLine(average, average),
+        )
+        assertEquals(66, Scoring.diffPercent(today, 5 * 3600L + 58 * 60L))
+    }
+
+    @Test
+    fun dailyXpUpsertWritesMinutesAndGoalColumns() {
+        val body = Scoring.dailyXpUpsert(
+            userId = "user-1",
+            day = "2026-12-26",
+            xp = 330,
+            displayName = "You",
+            minutes = 120,
+            level = BrainHealthLevel.Medium,
+        )
+        assertEquals("user-1", body.getString("user_id"))
+        assertEquals("2026-12-26", body.getString("day"))
+        assertEquals(330, body.getInt("xp"))
+        assertEquals("You", body.getString("display_name"))
+        assertEquals(120, body.getInt("minutes"))
+        assertEquals(180, body.getInt("goal_minutes"))
+        assertEquals("medium", body.getString("difficulty"))
+        assertTrue(body.getBoolean("met_goal"))
+        assertFalse(body.has("avatar_url"))
+        assertFalse(body.has("updated_at"))
+
+        val over = Scoring.dailyXpUpsert("user-1", "2026-12-26", 10, "You", 200, BrainHealthLevel.Hard)
+        assertEquals(60, over.getInt("goal_minutes"))
+        assertEquals("hard", over.getString("difficulty"))
+        assertFalse(over.getBoolean("met_goal"))
+
+        val zero = Scoring.dailyXpUpsert("user-1", "2026-12-26", 10, "You", 0, BrainHealthLevel.Easy)
+        assertEquals(0, zero.getInt("minutes"))
+        assertEquals(300, zero.getInt("goal_minutes"))
+        assertEquals("easy", zero.getString("difficulty"))
+        assertFalse(zero.getBoolean("met_goal"))
+
+        val missing = Scoring.dailyXpUpsert("user-1", "2026-12-26", 10, "You", null, BrainHealthLevel.Medium)
+        assertEquals("You", missing.getString("display_name"))
+        assertFalse(missing.has("minutes"))
+        assertFalse(missing.has("goal_minutes"))
+        assertFalse(missing.has("difficulty"))
+        assertFalse(missing.has("met_goal"))
     }
 }

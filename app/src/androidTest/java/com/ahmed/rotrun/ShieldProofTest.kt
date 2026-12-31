@@ -40,8 +40,6 @@ class ShieldProofTest {
         shell("appops set ${target.packageName} GET_USAGE_STATS allow")
         shell("appops set ${target.packageName} SYSTEM_ALERT_WINDOW allow")
         shell("appops set ${target.packageName} android:system_alert_window allow")
-        shell("settings put secure enabled_accessibility_services ${target.packageName}/com.ahmed.rotrun.watch.BlockAccessibilityService")
-        shell("settings put secure accessibility_enabled 1")
     }
 
     @Test

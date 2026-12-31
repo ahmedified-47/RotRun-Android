@@ -6,13 +6,27 @@ import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.ahmed.rotrun.BuildConfig
+import com.ahmed.rotrun.logic.AccountEntitlements
 import com.ahmed.rotrun.logic.BlockBackup
 import com.ahmed.rotrun.logic.FreeTier
+import com.ahmed.rotrun.logic.FriendCameoPick
+import com.ahmed.rotrun.logic.FriendCameoPayload
+import com.ahmed.rotrun.logic.FriendCode
+import com.ahmed.rotrun.logic.FriendCodeOutcome
+import com.ahmed.rotrun.logic.FriendGraph
+import com.ahmed.rotrun.logic.FriendRequestPlan
+import com.ahmed.rotrun.logic.FriendRequests
+import com.ahmed.rotrun.logic.FriendXPRow
+import com.ahmed.rotrun.logic.FriendshipRecord
+import com.ahmed.rotrun.logic.BrainHealthLevel
 import com.ahmed.rotrun.logic.PaywallGate
 import com.ahmed.rotrun.logic.Scoring
 import com.ahmed.rotrun.logic.ScreenTimeSync
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -35,6 +49,10 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
     private val jsonType = "application/json".toMediaType()
     private val session = openSession(app)
     private var voice: VoiceCall? = null
+    private val _voiceActive = MutableStateFlow(false)
+    val voiceActive: StateFlow<Boolean> = _voiceActive.asStateFlow()
+    private val _voiceStatus = MutableStateFlow("Listening")
+    val voiceStatus: StateFlow<String> = _voiceStatus.asStateFlow()
     val signedIn: Boolean get() = accessToken().isNotBlank()
     val userId: String? get() = session.getString("user_id", null)
 
@@ -61,6 +79,7 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
                     onSuccess = { idToken -> exchange(idToken, nonce) },
                     onFailure = { signInNote(it.message) },
                 )
+                if (error.isNullOrBlank()) repo.refreshAccountEntitlements()
                 if (activity.isDestroyed) return@launch
                 withContext(Dispatchers.Main) { onDone(error) }
             }
@@ -76,9 +95,10 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
     }
 
     fun signOut() {
-        voice?.stop()
+        stopVoice()
         session.edit().clear().apply()
         app.getSharedPreferences("rotrun", Context.MODE_PRIVATE).edit().remove("chat.turns").apply()
+        repo.onSignedOut()
     }
 
     fun deleteAccount(): String? {
@@ -188,11 +208,18 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
         }
         val token = payload?.optString("token").orEmpty()
         if (response.code !in 200..299 || token.isBlank()) return payload?.optString("error").takeUnless { it.isNullOrBlank() } ?: "Rot couldn’t start voice just now."
+        stopVoice()
         val call = VoiceCall(
-            onStatus = { repo.toast(it) },
-            onEnded = { reason -> if (reason != null) repo.toast(reason) },
+            onStatus = { status -> _voiceStatus.value = voiceLabel(status) },
+            onEnded = { reason ->
+                voice = null
+                _voiceActive.value = false
+                if (reason != null) repo.toast(reason)
+            },
         )
         voice = call
+        _voiceStatus.value = "...sorting it out"
+        _voiceActive.value = true
         val max = payload?.optDouble("voice_token_seconds")?.takeIf { !it.isNaN() && it > 0 }
             ?: payload?.optDouble("max_session_seconds")?.takeIf { !it.isNaN() && it > 0 }
         call.start(
@@ -208,11 +235,47 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
     fun stopVoice() {
         voice?.stop()
         voice = null
+        _voiceActive.value = false
+    }
+
+    private fun voiceLabel(status: String): String = when {
+        status.equals("Rot is talking", ignoreCase = true) -> "Talking"
+        status.equals("Listening", ignoreCase = true) -> "Listening"
+        else -> status
     }
 
     fun noteFromRot(text: String) {
         if (text.isBlank()) return
         remember("assistant", text)
+    }
+
+    /** Rot's own first line. Not a user message, and not sent to the server. */
+    fun seedGreetingIfNeeded() {
+        if (turns().isNotEmpty()) return
+        noteFromRot("Hey, how are you? How can I help you?")
+    }
+
+    /** Lets a layout capture open the signed-in chat without a Google account. */
+    internal fun prepareChatPreview() {
+        session.edit()
+            .putString("access", "preview")
+            .putLong("expires", System.currentTimeMillis() + 86_400_000L)
+            .putString("user_id", "preview-user")
+            .putBoolean("ai_consent", true)
+            .putString("ai_consent_user", "preview-user")
+            .apply()
+    }
+
+    /** Lets a layout capture open the active Rot call without starting the mic. */
+    internal fun prepareVoicePreview(status: String = "Talking") {
+        prepareChatPreview()
+        _voiceStatus.value = status
+        _voiceActive.value = true
+    }
+
+    fun noteFromUser(text: String) {
+        if (text.isBlank()) return
+        remember("user", text)
     }
 
     fun forgetAll(): String? {
@@ -223,12 +286,27 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
 
     fun syncXp(xp: Int, name: String) {
         val id = userId ?: return
-        val body = JSONObject()
-            .put("user_id", id)
-            .put("day", Scoring.dayKey())
-            .put("xp", xp)
-            .put("display_name", name.ifBlank { "You" })
+        val usage = repo.usage.value
+        val minutes = if (usage.authorized) (usage.todaySeconds / 60L).toInt() else null
+        val level = BrainHealthLevel.fromLabel(repo.state.value.brainHealth)
+        val body = Scoring.dailyXpUpsert(
+            userId = id,
+            day = Scoring.dayKey(),
+            xp = xp,
+            displayName = savedDisplayName().ifBlank { name }.ifBlank { "You" },
+            minutes = minutes,
+            level = level,
+        )
         call("POST", "/rest/v1/daily_xp?on_conflict=user_id,day", body.toString(), accessToken(), "resolution=merge-duplicates,return=minimal")
+        savedAvatarUrl()?.let { avatar ->
+            call(
+                "PATCH",
+                "/rest/v1/daily_xp?user_id=eq.$id&day=eq.${Scoring.dayKey()}",
+                JSONObject().put("avatar_url", avatar).toString(),
+                accessToken(),
+                "return=minimal",
+            )
+        }
     }
 
     fun syncAccount(state: SavedState, allowPull: Boolean) {
@@ -400,18 +478,447 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
         }
     }
 
-    fun leaderboard(): List<Pair<String, Int>> {
+    fun leaderboard(): List<Pair<String, Int>> = leaderboardRows().map { it.name to it.xp }
+
+    fun leaderboardRows(): List<BoardPerson> {
         if (!signedIn) return emptyList()
         val day = Scoring.dayKey()
-        val response = call("GET", "/rest/v1/daily_xp?day=eq.$day&select=display_name,xp&order=xp.desc&limit=50", null, accessToken())
+        val response = call("GET", "/rest/v1/daily_xp?day=eq.$day&select=user_id,display_name,xp,avatar_url&order=xp.desc&limit=50", null, accessToken())
         val array = response.array ?: return emptyList()
         return buildList {
             for (index in 0 until array.length()) {
                 val row = array.optJSONObject(index) ?: continue
-                add(row.optString("display_name", "Someone") to row.optInt("xp"))
+                add(
+                    BoardPerson(
+                        userId = row.optString("user_id"),
+                        name = row.optString("display_name", "Someone"),
+                        xp = row.optInt("xp"),
+                        avatarUrl = FriendCameoPick.httpsAvatar(row.optString("avatar_url")),
+                    ),
+                )
             }
         }
     }
+
+    data class BoardPerson(val userId: String, val name: String, val xp: Int, val avatarUrl: String? = null)
+
+    fun savedDisplayName(): String = session.getString("display_name", "").orEmpty()
+
+    fun savedAvatarUrl(): String? = session.getString("avatar_url", null)?.takeIf { it.startsWith("https://") }
+
+    fun saveProfile(givenName: String, familyName: String, jpeg: ByteArray?): String? {
+        val name = com.ahmed.rotrun.logic.ProfilePhoto.composedName(givenName, familyName)
+            ?: return "Enter your first and last name."
+        val id = userId ?: return "Sign in with Google first."
+        val token = accessToken()
+        if (token.isBlank()) return "Sign in with Google first."
+        var avatar = savedAvatarUrl()
+        if (jpeg != null) {
+            if (jpeg.size > com.ahmed.rotrun.logic.ProfilePhoto.maxJPEGBytes) return "That photo is still over 2 MB."
+            if (!uploadAvatar(jpeg, id, token)) return "The photo didn't upload. Try again, or skip the photo."
+            avatar = com.ahmed.rotrun.logic.ProfilePhoto.publicAvatarURL(BuildConfig.SUPABASE_URL, id)
+        }
+        val metadata = JSONObject().put("full_name", name)
+        if (!avatar.isNullOrBlank()) metadata.put("avatar_url", avatar)
+        call("PUT", "/auth/v1/user", JSONObject().put("data", metadata).toString(), token)
+        val nameWrite = call(
+            "PATCH",
+            "/rest/v1/daily_xp?user_id=eq.$id",
+            JSONObject().put("display_name", name).toString(),
+            token,
+            "return=minimal",
+        )
+        if (nameWrite.code !in 200..299) return "The name didn't save to the leaderboard."
+        call(
+            "PATCH",
+            "/rest/v1/profiles?user_id=eq.$id",
+            JSONObject().put("display_name", name).toString(),
+            token,
+            "return=minimal",
+        )
+        if (!avatar.isNullOrBlank()) {
+            call(
+                "PATCH",
+                "/rest/v1/daily_xp?user_id=eq.$id",
+                JSONObject().put("avatar_url", avatar).toString(),
+                token,
+                "return=minimal",
+            )
+        }
+        session.edit()
+            .putString("display_name", name)
+            .putString("given_name", givenName.trim())
+            .putString("family_name", familyName.trim())
+            .putString("avatar_url", avatar)
+            .apply()
+        return null
+    }
+
+    fun savedGivenName(): String = session.getString("given_name", "").orEmpty()
+
+    fun savedFamilyName(): String = session.getString("family_name", "").orEmpty()
+
+    fun rememberRemoteProfile() {
+        val id = userId ?: return
+        val token = accessToken()
+        if (token.isBlank()) return
+        val response = call(
+            "GET",
+            "/rest/v1/daily_xp?user_id=eq.$id&select=display_name,avatar_url&order=day.desc&limit=8",
+            null,
+            token,
+        )
+        val array = response.array ?: return
+        for (index in 0 until array.length()) {
+            val row = array.optJSONObject(index) ?: continue
+            val name = com.ahmed.rotrun.logic.ProfilePhoto.boardName(row.optString("display_name"))
+            val avatar = FriendCameoPick.httpsAvatar(row.optString("avatar_url"))
+            if (name != null || avatar != null) {
+                val edit = session.edit()
+                if (name != null && savedDisplayName().isBlank()) edit.putString("display_name", name)
+                if (avatar != null && savedAvatarUrl() == null) edit.putString("avatar_url", avatar)
+                edit.apply()
+                return
+            }
+        }
+    }
+
+    private fun uploadAvatar(jpeg: ByteArray, userID: String, token: String): Boolean {
+        val key = BuildConfig.SUPABASE_PUBLISHABLE_KEY
+        if (key.isBlank()) return false
+        val body = jpeg.toRequestBody("image/jpeg".toMediaType())
+        val request = Request.Builder()
+            .url(BuildConfig.SUPABASE_URL + "/storage/v1/object/avatars/$userID.jpg")
+            .header("apikey", key)
+            .header("Authorization", "Bearer $token")
+            .header("x-upsert", "true")
+            .post(body)
+            .build()
+        return runCatching {
+            http.newCall(request).execute().use { it.code in 200..299 }
+        }.getOrDefault(false)
+    }
+
+    /** Signed-in user's friendships, invite code, and accepted friends' today XP. Null when the read fails. */
+    fun loadFriendGraph(): FriendGraph? {
+        val token = freshToken() ?: return null
+        val me = userId ?: return null
+        val records = FriendCameoPick.withoutDeclined(fetchFriendships(token, me) ?: return null)
+        val code = fetchFriendCode(token)
+        val counterparts = records.map { FriendCameoPick.otherId(it, me) }
+        val xpRows = fetchFriendXp(token, counterparts + me)
+        val names = xpRows.associate { it.userId.lowercase() to FriendCameoPick.displayName(it.displayName) }
+        val accepted = records.mapNotNull { record ->
+            if (FriendRequests.status(record) != "accepted") return@mapNotNull null
+            val other = FriendCameoPick.otherId(record, me).lowercase()
+            other.takeIf { it != me.lowercase() }
+        }.toSet()
+        val today = xpRows.mapNotNull { row ->
+            val id = row.userId.lowercase()
+            if (id !in accepted || id == me.lowercase()) return@mapNotNull null
+            FriendCameoPick.Candidate(
+                row.userId,
+                FriendCameoPick.displayName(row.displayName),
+                row.xp.coerceAtLeast(0),
+                FriendCameoPick.httpsAvatar(row.avatarUrl),
+            )
+        }
+        val known = fetchKnownFriendNames(token, accepted.filter { id -> today.none { it.userId.equals(id, ignoreCase = true) } })
+        val kept = FriendCameoPick.keepAccepted(me, accepted, today, known.names, known.avatars)
+        val friendXp = kept.map { row ->
+            FriendXPRow(row.userId, FriendCameoPick.displayName(row.name), row.xp.coerceAtLeast(0), FriendCameoPick.httpsAvatar(row.avatarUrl))
+        }.sortedWith(compareByDescending<FriendXPRow> { it.xp }.thenBy { it.name })
+        return FriendGraph(me, records, code, friendXp, names + known.names)
+    }
+
+    fun rememberFriendCameo(graph: FriendGraph, yourXp: Int) {
+        val payload = FriendCameoPayload(
+            writtenAtMillis = System.currentTimeMillis(),
+            yourUserId = graph.yourUserId,
+            yourXp = yourXp.coerceAtLeast(0),
+            friends = graph.friendXp.map { FriendCameoPick.Candidate(it.userId, it.name, it.xp, it.avatarUrl) },
+        )
+        FriendCameoDisk.save(app, payload)
+        val portraits = linkedMapOf<String, ByteArray>()
+        graph.friendXp.take(12).forEach { row ->
+            val url = row.avatarUrl ?: return@forEach
+            val bytes = downloadPortrait(url) ?: return@forEach
+            portraits[row.userId] = bytes
+        }
+        FriendCameoDisk.replacePortraits(app, portraits)
+    }
+
+    /**
+     * Decides from a fresh read, falling back to [records] only when the read fails.
+     * A stale list could otherwise say "pending" for a row the other person already deleted.
+     */
+    fun requestFriend(userId: String, records: List<FriendshipRecord>): String? {
+        val me = userIdOrSignIn() ?: return "Sign in to add friends."
+        val token = freshToken() ?: return "Sign in to add friends."
+        val current = fetchFriendships(token, me) ?: records
+        return when (val plan = FriendRequests.planRequest(me, userId, current)) {
+            FriendRequestPlan.Self -> "You can't add yourself."
+            FriendRequestPlan.Invalid -> "You can't add that player."
+            FriendRequestPlan.AlreadyFriends -> "You're already friends."
+            FriendRequestPlan.AlreadySent -> "Request already sent. Waiting for them to answer."
+            is FriendRequestPlan.AcceptIncoming ->
+                if (patchFriendship(plan.id) == null) "They had already asked you. You're friends now."
+                else "They already asked you. Couldn't accept their request."
+            is FriendRequestPlan.ReplaceDeclined ->
+                if (deleteFriendshipRow(token, plan.id) == null) "Couldn't send that request."
+                else insertPending(me, userId)
+            FriendRequestPlan.Send -> insertPending(me, userId)
+        }
+    }
+
+    /** `add_friend_by_code` returns an existing pending or accepted row's id without saying so, so the row is read back. */
+    fun addFriendByCode(raw: String): String? {
+        val code = FriendCode.normalize(raw) ?: return "That code doesn't look right."
+        val token = freshToken() ?: return "Sign in to add friends."
+        val me = userId ?: return "Sign in to add friends."
+        val response = call("POST", "/rest/v1/rpc/add_friend_by_code", JSONObject().put("p_code", code).toString(), token)
+        if (response.code !in 200..299) return friendCodeError(response.raw)
+        val id = jsonText(response.raw) ?: return null
+        return when (val outcome = FriendRequests.codeOutcome(me, fetchFriendship(token, id))) {
+            FriendCodeOutcome.Sent -> null
+            FriendCodeOutcome.AlreadyFriends -> "You're already friends."
+            is FriendCodeOutcome.AcceptIncoming ->
+                if (patchFriendship(outcome.id) == null) "They had already asked you. You're friends now."
+                else "They already asked you. Tap Accept below."
+        }
+    }
+
+    /**
+     * Accept updates the pending row. Decline deletes it.
+     * Either person may delete. A 204 with no row is a miss, not a success:
+     * PostgREST reports 204 when the filter matches nothing the caller can change.
+     */
+    fun setFriendStatus(id: String, status: String): String? {
+        return when (status) {
+            "accepted" -> patchFriendship(id)
+            "declined" -> removeFriendship(id)
+            else -> "That reply isn't valid."
+        }
+    }
+
+    private fun patchFriendship(id: String): String? {
+        val token = freshToken() ?: return "Sign in to answer friend requests."
+        val response = call(
+            "PATCH",
+            "/rest/v1/friendships?id=eq.${encode(id)}",
+            JSONObject().put("status", "accepted").toString(),
+            token,
+            "return=representation",
+        )
+        return when {
+            FriendRequests.wroteRow(response.code, response.array?.length()) -> null
+            response.code in 200..299 -> FriendRequests.alreadyAnsweredNote
+            else -> "Couldn't accept that request. Try again."
+        }
+    }
+
+    private fun removeFriendship(id: String): String? {
+        val token = freshToken() ?: return "Sign in to answer friend requests."
+        return when (deleteFriendshipRow(token, id)) {
+            null -> markDeclined(token, id)
+            0 -> FriendRequests.alreadyAnsweredNote
+            else -> null
+        }
+    }
+
+    /** DELETE is preferred. If the row cannot be removed, mark it declined so neither side stays Pending. */
+    private fun markDeclined(token: String, id: String): String? {
+        val response = call(
+            "PATCH",
+            "/rest/v1/friendships?id=eq.${encode(id)}",
+            JSONObject().put("status", "declined").toString(),
+            token,
+            "return=representation",
+        )
+        return when {
+            FriendRequests.wroteRow(response.code, response.array?.length()) -> null
+            response.code in 200..299 -> FriendRequests.alreadyAnsweredNote
+            else -> "Couldn't decline that request. Try again."
+        }
+    }
+
+    /** Rows deleted, or null when the request failed. */
+    private fun deleteFriendshipRow(token: String, id: String): Int? {
+        val response = call(
+            "DELETE",
+            "/rest/v1/friendships?id=eq.${encode(id)}",
+            null,
+            token,
+            "return=representation",
+        )
+        if (response.code !in 200..299) return null
+        return response.array?.length() ?: 0
+    }
+
+    private fun fetchFriendships(token: String, userId: String): List<FriendshipRecord>? {
+        val filter = encode("(requester_id.eq.$userId,addressee_id.eq.$userId)")
+        val response = call(
+            "GET",
+            "/rest/v1/friendships?select=id,requester_id,addressee_id,status&or=$filter",
+            null,
+            token,
+        )
+        if (response.code !in 200..299 || response.array == null) return null
+        return parseFriendships(response.array)
+    }
+
+    private fun fetchFriendship(token: String, id: String): FriendshipRecord? {
+        val response = call(
+            "GET",
+            "/rest/v1/friendships?select=id,requester_id,addressee_id,status&id=eq.${encode(id)}",
+            null,
+            token,
+        )
+        if (response.code !in 200..299 || response.array == null) return null
+        return parseFriendships(response.array).firstOrNull()
+    }
+
+    private fun parseFriendships(array: JSONArray): List<FriendshipRecord> = buildList {
+        for (index in 0 until array.length()) {
+            val row = array.optJSONObject(index) ?: continue
+            val id = row.optString("id")
+            if (id.isBlank()) continue
+            add(
+                FriendshipRecord(
+                    id = id,
+                    requesterId = row.optString("requester_id"),
+                    addresseeId = row.optString("addressee_id"),
+                    status = row.optString("status"),
+                ),
+            )
+        }
+    }
+
+    private fun fetchFriendCode(token: String): String? {
+        val response = call("POST", "/rest/v1/rpc/my_friend_code", "{}", token)
+        if (response.code !in 200..299) return null
+        return jsonText(response.raw)
+    }
+
+    private data class KnownNames(val names: Map<String, String>, val avatars: Map<String, String?>)
+
+    private fun fetchKnownFriendNames(token: String, ids: List<String>): KnownNames {
+        if (ids.isEmpty()) return KnownNames(emptyMap(), emptyMap())
+        val fromHistory = fetchFriendXpAnyDay(token, ids)
+        val names = fromHistory.associate { it.userId.lowercase() to it.displayName }.toMutableMap()
+        val avatars = fromHistory.associate { it.userId.lowercase() to FriendCameoPick.httpsAvatar(it.avatarUrl) }.toMutableMap()
+        val still = ids.filter { it.lowercase() !in names || names[it.lowercase()].isNullOrBlank() }
+        if (still.isEmpty()) return KnownNames(names, avatars)
+        val list = encode("in.(${still.joinToString(",") { it.lowercase() }})")
+        val response = call("GET", "/rest/v1/profiles?select=user_id,display_name&user_id=$list", null, token)
+        if (response.code in 200..299 && response.array != null) {
+            for (index in 0 until response.array.length()) {
+                val row = response.array.optJSONObject(index) ?: continue
+                val id = row.optString("user_id").lowercase()
+                val name = row.optString("display_name")
+                if (id.isNotBlank() && name.isNotBlank()) names[id] = name
+            }
+        }
+        return KnownNames(names, avatars)
+    }
+
+    private fun fetchFriendXpAnyDay(token: String, userIds: List<String>): List<StoredFriendXp> {
+        val ids = userIds.map { it.lowercase() }.distinct().filter { it.isNotBlank() }.take(40)
+        if (ids.isEmpty()) return emptyList()
+        val list = encode("in.(${ids.joinToString(",")})")
+        val response = call(
+            "GET",
+            "/rest/v1/daily_xp?select=user_id,display_name,avatar_url,day&user_id=$list&order=day.desc&limit=80",
+            null,
+            token,
+        )
+        if (response.code !in 200..299 || response.array == null) return emptyList()
+        val seen = mutableSetOf<String>()
+        return buildList {
+            for (index in 0 until response.array.length()) {
+                val row = response.array.optJSONObject(index) ?: continue
+                val id = row.optString("user_id")
+                if (id.isBlank() || !seen.add(id.lowercase())) continue
+                add(StoredFriendXp(id, row.optString("display_name"), 0, row.optString("avatar_url")))
+            }
+        }
+    }
+
+    private fun fetchFriendXp(token: String, userIds: List<String>): List<StoredFriendXp> {
+        val ids = userIds.map { it.lowercase() }.distinct().filter { it.isNotBlank() }.take(40)
+        if (ids.isEmpty()) return emptyList()
+        val day = Scoring.dayKey()
+        val list = encode("in.(${ids.joinToString(",")})")
+        val response = call(
+            "GET",
+            "/rest/v1/daily_xp?select=user_id,display_name,xp,avatar_url&day=eq.$day&user_id=$list",
+            null,
+            token,
+        )
+        if (response.code !in 200..299 || response.array == null) return emptyList()
+        return buildList {
+            for (index in 0 until response.array.length()) {
+                val row = response.array.optJSONObject(index) ?: continue
+                val id = row.optString("user_id")
+                if (id.isBlank()) continue
+                add(StoredFriendXp(id, row.optString("display_name"), row.optInt("xp"), row.optString("avatar_url")))
+            }
+        }
+    }
+
+    private fun insertPending(requester: String, addressee: String): String? {
+        val token = freshToken() ?: return "Couldn't send that request."
+        val body = JSONObject()
+            .put("requester_id", requester)
+            .put("addressee_id", addressee)
+            .put("status", "pending")
+        val response = call("POST", "/rest/v1/friendships", body.toString(), token, "return=minimal")
+        return when {
+            response.code in 200..299 -> null
+            response.code == 409 -> "There's already a request between you two."
+            else -> "Couldn't send that request."
+        }
+    }
+
+    private fun friendCodeError(text: String): String = when {
+        "no self-friend" in text -> "You can't add yourself."
+        "not found" in text -> "No one has that code."
+        "invalid" in text -> "That code doesn't look right."
+        "not authenticated" in text -> "Sign in to add friends."
+        else -> "Couldn't add that friend."
+    }
+
+    private fun downloadPortrait(url: String): ByteArray? {
+        if (!url.startsWith("https://", ignoreCase = true)) return null
+        val bytes = runCatching {
+            http.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                if (!response.isSuccessful) return null
+                response.body?.bytes()
+            }
+        }.getOrNull() ?: return null
+        return FriendCameoDisk.thumbnail(bytes)
+    }
+
+    private fun freshToken(): String? {
+        if (!signedIn) return null
+        if (expiresAt() < System.currentTimeMillis() + 60_000) refresh()
+        if (!signedIn) return null
+        return accessToken()
+    }
+
+    private fun userIdOrSignIn(): String? = if (freshToken() == null) null else userId
+
+    private fun encode(value: String): String = URLEncoder.encode(value, Charsets.UTF_8.name())
+
+    private fun jsonText(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.startsWith("\"")) {
+            return runCatching { JSONArray("[$trimmed]").getString(0) }.getOrNull()?.takeIf { it.isNotBlank() }
+        }
+        return trimmed.takeIf { it.isNotBlank() && !it.startsWith("{") && !it.startsWith("[") }
+    }
+
+    private data class StoredFriendXp(val userId: String, val displayName: String, val xp: Int, val avatarUrl: String)
 
     private fun exchange(idToken: String, nonce: String): String? {
         if (BuildConfig.SUPABASE_PUBLISHABLE_KEY.isBlank()) return "Sign-in isn’t set up yet"
@@ -595,7 +1102,7 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
             .put("caught_doomscrolling", false)
             .put("leaderboard", "unknown")
         if (usage.authorized) {
-            val xp = Scoring.dailyXp((usage.todaySeconds / 60).toInt(), state.goalHours * 60, state.askBrainCount, state.ransomDebit)
+            val xp = Scoring.dailyXp((usage.todaySeconds / 60).toInt(), state.goalHours * 60, state.askBrainCount, state.ransomDebit, state.recoveryXp)
             objectJson.put("xp", xp)
             if (health != null) objectJson.put("brain_health", health)
             objectJson.put("screen_time_today_min", usage.todaySeconds / 60)
@@ -649,6 +1156,54 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
         }
     }
 
+    fun fetchEntitlements(): List<AccountEntitlements.Row>? {
+        val id = userId ?: return null
+        val token = accessToken()
+        if (token.isBlank()) return null
+        val response = call(
+            "GET",
+            "/rest/v1/entitlements?select=product_id,expires_at,platform&user_id=eq.$id",
+            null,
+            token,
+        )
+        if (response.code !in 200..299) return null
+        val rows = response.array ?: return emptyList()
+        return buildList {
+            for (index in 0 until rows.length()) {
+                val row = rows.optJSONObject(index) ?: continue
+                val productId = row.optString("product_id")
+                if (productId.isBlank()) continue
+                add(
+                    AccountEntitlements.Row(
+                        productId = productId,
+                        expiresAtMillis = AccountEntitlements.parseExpiresAt(row.optString("expires_at").takeIf { row.has("expires_at") && !row.isNull("expires_at") }),
+                        platform = row.optString("platform").ifBlank { null },
+                    ),
+                )
+            }
+        }
+    }
+
+    fun syncPlayPurchases(purchases: List<AccountEntitlements.PlayPurchase>): Boolean {
+        if (accessToken().isBlank() || purchases.isEmpty()) return false
+        val body = JSONArray()
+        purchases.take(8).forEach { purchase ->
+            body.put(
+                JSONObject()
+                    .put("product_id", purchase.productId)
+                    .put("purchase_token", purchase.purchaseToken)
+                    .put("kind", purchase.kind),
+            )
+        }
+        val response = call(
+            "POST",
+            "/functions/v1/sync-play-entitlements",
+            JSONObject().put("purchases", body).toString(),
+            accessToken(),
+        )
+        return response.code in 200..299
+    }
+
     private fun accessToken(): String = session.getString("access", "").orEmpty()
     private fun expiresAt(): Long = session.getLong("expires", 0L)
 
@@ -658,18 +1213,22 @@ class Backend(private val app: Context, private val repo: RotRunRepository) {
         val builder = Request.Builder().url(BuildConfig.SUPABASE_URL + path).header("apikey", key)
         if (!bearer.isNullOrBlank()) builder.header("Authorization", "Bearer $bearer")
         if (prefer != null) builder.header("Prefer", prefer)
-        if (method == "GET") builder.get() else builder.method(method, (body ?: "{}").toRequestBody(jsonType))
+        when (method) {
+            "GET" -> builder.get()
+            "DELETE" -> builder.delete()
+            else -> builder.method(method, (body ?: "{}").toRequestBody(jsonType))
+        }
         return runCatching {
             http.newCall(builder.build()).execute().use { response ->
                 val text = response.body?.string().orEmpty()
                 val obj = runCatching { JSONObject(text) }.getOrNull()
                 val array = runCatching { JSONArray(text) }.getOrNull()
-                HttpResult(response.code, obj, array, obj?.optString("error")?.ifBlank { obj.optString("msg") })
+                HttpResult(response.code, obj, array, obj?.optString("error")?.ifBlank { obj.optString("msg") }, text)
             }
-        }.getOrElse { HttpResult(0, null, null, it.message) }
+        }.getOrElse { HttpResult(0, null, null, it.message, "") }
     }
 
-    private data class HttpResult(val code: Int, val json: JSONObject?, val array: JSONArray?, val error: String?)
+    private data class HttpResult(val code: Int, val json: JSONObject?, val array: JSONArray?, val error: String?, val raw: String = "")
 
     companion object {
         private fun openSession(context: Context): SharedPreferences {

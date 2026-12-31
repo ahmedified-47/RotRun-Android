@@ -53,7 +53,7 @@ private fun BrainWidgetContent(context: Context, known: Boolean, health: Int, ca
             .clickable(actionStartActivity(Intent(context, MainActivity::class.java))),
     ) {
         Text("ROTRUN", style = white.copy(fontWeight = FontWeight.Bold))
-        Image(provider = ImageProvider(R.drawable.rot_mascot), contentDescription = "Rot")
+        Image(provider = ImageProvider(R.drawable.rot_wave_happy), contentDescription = "Rot")
         Text(if (known) "$health%" else "—", style = white.copy(fontSize = 28.sp, fontWeight = FontWeight.Bold))
         Text(caption, style = white)
         Text(offenders, style = white)

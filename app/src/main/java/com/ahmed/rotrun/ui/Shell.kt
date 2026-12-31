@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.overscroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
@@ -62,6 +63,8 @@ import com.ahmed.rotrun.data.DeviceAccessReader
 import com.ahmed.rotrun.data.RotRunRepository
 import com.ahmed.rotrun.data.UiPulse
 import com.ahmed.rotrun.logic.BrainHealthLevel
+import com.ahmed.rotrun.logic.LaunchPaywallDecision
+import com.ahmed.rotrun.logic.OfferQuotes
 import com.ahmed.rotrun.logic.PaywallGate
 import com.ahmed.rotrun.logic.PlayCatalog
 import com.ahmed.rotrun.logic.Products
@@ -146,8 +149,12 @@ private fun MainShell(repo: RotRunRepository) {
     var talk by rememberSaveable { mutableStateOf(false) }
     var upgrade by rememberSaveable { mutableStateOf(false) }
     var offer by rememberSaveable { mutableStateOf(false) }
+    var seenPaywallRequests by rememberSaveable { mutableStateOf(0) }
     var plan by remember { mutableStateOf(Products.YEARLY) }
-    val offerNow by androidx.compose.runtime.rememberUpdatedState(offer)
+    val catalogStatus by PlayCatalog.status.collectAsState()
+    val plans by PlayCatalog.plans.collectAsState()
+    val entitlementsResolved by repo.entitlementResolution.collectAsState()
+    val paywallRequests by repo.paywallRequests.collectAsState()
     val context = LocalContext.current
     val look = Looks.byId(state.theme)
     val level = BrainHealthLevel.fromLabel(state.brainHealth)
@@ -155,7 +162,21 @@ private fun MainShell(repo: RotRunRepository) {
     val screenMinutes = if (usage.authorized) (usage.todaySeconds / 60).toInt() else null
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         repo.onForeground()
-        if (com.ahmed.rotrun.logic.PaywallGate.shows && !repo.state.value.premiumActive() && !offerNow) upgrade = true
+    }
+    LaunchedEffect(entitlementsResolved, state.premium, state.lifetime, state.premiumUntil, state.productId, state.onboardingCompleted) {
+        when (repo.coldLaunchPaywallDecision()) {
+            LaunchPaywallDecision.Wait -> Unit
+            LaunchPaywallDecision.Show -> {
+                upgrade = true
+                repo.finishColdLaunchPaywall()
+            }
+            LaunchPaywallDecision.Skip -> repo.finishColdLaunchPaywall()
+        }
+    }
+    LaunchedEffect(offer, catalogStatus, plans) {
+        if (offer && OfferQuotes.screenTwoGate(catalogStatus, plans) == OfferQuotes.ScreenTwoGate.Skip) {
+            offer = false
+        }
     }
     LaunchedEffect(Unit) {
         repo.pulses.collect { pulse ->
@@ -167,9 +188,20 @@ private fun MainShell(repo: RotRunRepository) {
             }
         }
     }
-    val scenicHome = tab == Tab.Home && sceneFor(state.theme) != null
-    val canvas = if (scenicHome) look.canvas else rot().page
-    val barColor = if (scenicHome) look.tab else rot().tab
+    LaunchedEffect(paywallRequests) {
+        if (paywallRequests > seenPaywallRequests) {
+            upgrade = true
+            seenPaywallRequests = paywallRequests
+        }
+    }
+    val scene = homeSceneFor(state.theme, rot().dark)
+    val scenicHome = tab == Tab.Home && !scene.light
+    val canvas = when (tab) {
+        Tab.Home -> scene.page
+        Tab.Block -> if (rot().dark) rot().page else BlockInk.Page
+        else -> rot().page
+    }
+    val barColor = if (tab == Tab.Home) scene.tab else rot().tab
     val tabClearance = 148.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val homeScroll = rememberScrollState()
     val blockScroll = rememberScrollState()
@@ -183,11 +215,17 @@ private fun MainShell(repo: RotRunRepository) {
     }
     Box(Modifier.fillMaxSize().background(canvas)) {
         CompositionLocalProvider(LocalContentColor provides if (scenicHome) Color.White else rot().ink) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(scroll).padding(bottom = tabClearance)) {
+        Column(
+            Modifier.fillMaxSize()
+                .then(if (tab == Tab.Home) Modifier else Modifier.statusBarsPadding())
+                .then(if (tab == Tab.Home) Modifier.overscroll(null) else Modifier)
+                .verticalScroll(scroll)
+                .padding(bottom = tabClearance),
+        ) {
             when (tab) {
-                Tab.Home -> HomeScreen(state, usage, refreshing, repo::refreshUsage, { talk = true }) {
+                Tab.Home -> HomeScreen(state, usage, refreshing, repo::refreshUsage, { talk = true }, {
                     context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                }
+                }, lockout = repo.lockedOut())
                 Tab.Block -> BlockScreen(state, installed, repo)
                 Tab.Stats -> StatsScreen(state, health, screenMinutes, repo)
                 Tab.Settings -> SettingsScreen(state, installed, repo)
@@ -197,7 +235,7 @@ private fun MainShell(repo: RotRunRepository) {
         TabBar(
             tab = tab,
             bar = barColor,
-            light = !rot().dark && !scenicHome,
+            light = !scenicHome && !(rot().dark && tab != Tab.Home),
             onHome = { tabName = Tab.Home.name },
             onBlock = { tabName = Tab.Block.name },
             onStats = { tabName = Tab.Stats.name },
@@ -206,14 +244,12 @@ private fun MainShell(repo: RotRunRepository) {
             modifier = Modifier.align(Alignment.BottomCenter),
         )
         if (focusSheet) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable { focusSheet = false })
-            Box(Modifier.align(Alignment.BottomCenter).padding(12.dp).navigationBarsPadding()) {
-                FocusChooser(onClose = { focusSheet = false }, repo = repo)
-            }
+            FocusChooser(onClose = { focusSheet = false }, repo = repo)
         }
         state.focus?.let { FocusOverlay(it, repo) }
         if (talk) TalkSheet(repo) { talk = false }
-        if (offer && PaywallGate.shows && !state.yearly70Dismissed) {
+        val screenTwo = OfferQuotes.screenTwoGate(catalogStatus, plans)
+        if (offer && PaywallGate.shows && screenTwo != OfferQuotes.ScreenTwoGate.Skip) {
             Box(Modifier.fillMaxSize().background(rot().page).statusBarsPadding().verticalScroll(rememberScrollState())) {
                 OneTimeOffer(
                     onRedeem = { repo.purchase(Products.YEARLY70) },
@@ -230,7 +266,7 @@ private fun MainShell(repo: RotRunRepository) {
                     showDiscountLink = false,
                     onClose = {
                         upgrade = false
-                        if (!state.yearly70Dismissed && PlayCatalog.quote(Products.YEARLY70) != null) offer = true
+                        if (screenTwo != OfferQuotes.ScreenTwoGate.Skip) offer = true
                     },
                     onDiscount = {},
                     onPurchase = repo::purchase,
@@ -259,7 +295,7 @@ private fun MainShell(repo: RotRunRepository) {
                 AudioSlap(state.cameoName.ifBlank { "a friend" }) { audio = false }
             }
         }
-        val offerUp = offer && PaywallGate.shows && !state.yearly70Dismissed
+        val offerUp = offer && PaywallGate.shows && screenTwo != OfferQuotes.ScreenTwoGate.Skip
         val upgradeUp = !offerUp && upgrade && PaywallGate.shows && !state.premiumActive()
         BackHandler(enabled = audio || offerUp || upgradeUp || talk || focusSheet || state.focus != null) {
             when {
@@ -313,49 +349,39 @@ private fun TabBar(
     modifier: Modifier,
 ) {
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val item = if (light) Melt.Muted else Color.White.copy(alpha = 0.72f)
-    val glyph = if (light) Color(0xFFF2F2F7) else Color.White.copy(alpha = 0.12f)
+    val item = if (light) Color(0xFF8E8E93) else Color.White.copy(alpha = 0.8f)
+    val picked = if (light) Melt.Ink else Color.White
+    val chip = if (light) Color.Black.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.1f)
+    val day = remember { java.time.LocalDate.now().dayOfMonth.toString() }
     Box(modifier.fillMaxWidth().height(36.dp + 88.dp + nav)) {
         Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(88.dp + nav).background(bar, CurvedTabShape()),
         )
         androidx.compose.foundation.layout.Row(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = nav, top = 28.dp).height(74.dp),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = nav + 6.dp, top = 28.dp, start = 10.dp, end = 10.dp).height(74.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TabItem("Home", tab == Tab.Home, item, light, Modifier.weight(1f), onHome) {
-                Glyph(if (tab == Tab.Home) Color.White else glyph) { Icon(Icons.Default.Home, null, tint = Color(0xFFF28C59)) }
+            TabItem("Home", tab == Tab.Home, item, picked, chip, Modifier.weight(1f), onHome) {
+                CartoonIcon(Glyph.House, Modifier.size(34.dp))
             }
-            TabItem("Block", tab == Tab.Block, item, light, Modifier.weight(1f), onBlock) {
-                Glyph(if (tab == Tab.Block) Color(0xFFFFE8D2) else glyph) { Icon(Icons.Default.Lock, null, tint = if (tab == Tab.Block) Melt.Orange else Color(0xFF8C949E)) }
+            TabItem("Block", tab == Tab.Block, item, picked, chip, Modifier.weight(1f), onBlock) {
+                CartoonIcon(Glyph.Lock, Modifier.size(34.dp), tint = if (tab == Tab.Block) Color(0xFFF4A04A) else null)
             }
-            Text("Focus", color = item, fontSize = 11.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, modifier = Modifier.weight(1f).padding(top = 22.dp))
-            TabItem("Stats", tab == Tab.Stats, item, light, Modifier.weight(1f), onStats) {
-                Glyph(if (tab == Tab.Stats) Color.White else glyph) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.DateRange, null, tint = if (tab == Tab.Stats) Melt.Ink else Color(0xFF8C949E))
-                        Text("31", color = if (tab == Tab.Stats) Melt.Ink else Color(0xFF8C949E), fontSize = 7.sp, fontWeight = FontWeight.Bold, modifier = Modifier.offset(y = 2.dp))
-                    }
-                }
+            Text("Focus", color = item, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f).padding(top = 40.dp))
+            TabItem("Stats", tab == Tab.Stats, item, picked, chip, Modifier.weight(1f), onStats) {
+                CartoonIcon(Glyph.Calendar, Modifier.size(34.dp), label = day)
             }
-            TabItem("Settings", tab == Tab.Settings, item, light, Modifier.weight(1f), onSettings) {
-                Glyph(if (tab == Tab.Settings) Color.White else glyph) { Icon(Icons.Default.Settings, null, tint = if (tab == Tab.Settings) Melt.Ink else Color(0xFF8C949E)) }
+            TabItem("Settings", tab == Tab.Settings, item, picked, chip, Modifier.weight(1f), onSettings) {
+                CartoonIcon(Glyph.Gear, Modifier.size(34.dp))
             }
         }
         Box(
-            Modifier.align(Alignment.TopCenter).size(74.dp).clip(CircleShape).background(Melt.Glow).clickable(onClick = onFocus),
+            Modifier.align(Alignment.TopCenter).padding(top = 4.dp).size(78.dp).clip(CircleShape).background(Color(0xFFD5E3F2)).clickable(onClick = onFocus),
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.size(66.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
-                CartoonBrain(BrainStyle.Meadow, Modifier.size(58.dp), animated = false)
-            }
+            RotMascot(RotPose.Spa, Modifier.size(68.dp))
         }
     }
-}
-
-@Composable
-private fun Glyph(fill: Color, icon: @Composable () -> Unit) {
-    Box(Modifier.size(34.dp).clip(CircleShape).background(fill), contentAlignment = Alignment.Center) { icon() }
 }
 
 @Composable
@@ -363,14 +389,18 @@ private fun TabItem(
     label: String,
     selected: Boolean,
     color: Color,
-    light: Boolean,
+    picked: Color,
+    chip: Color,
     modifier: Modifier,
     onClick: () -> Unit,
     icon: @Composable () -> Unit,
 ) {
-    val labelColor = if (selected && light) Melt.Ink else color
-    Column(modifier.clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.padding(horizontal = 6.dp, vertical = 2.dp), contentAlignment = Alignment.Center) { icon() }
-        Text(label, color = labelColor, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+    Column(
+        modifier.clip(RoundedCornerShape(16.dp)).background(if (selected) chip else Color.Transparent).clickable(onClick = onClick).padding(vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+    ) {
+        icon()
+        Text(label, color = if (selected) picked else color, fontSize = 12.sp, fontWeight = if (selected) FontWeight.Black else FontWeight.Bold)
     }
 }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,11 +29,16 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ahmed.rotrun.data.RotRunGraph
 import com.ahmed.rotrun.data.SavedState
+import com.ahmed.rotrun.logic.CatalogStatus
+import com.ahmed.rotrun.logic.OfferQuotes
 import com.ahmed.rotrun.logic.PlayCatalog
 import com.ahmed.rotrun.logic.Products
 import com.ahmed.rotrun.logic.Scoring
@@ -53,6 +59,9 @@ fun GetAccessPaywall(
     val chrome = rot()
     var legal by remember { mutableStateOf<String?>(null) }
     LegalDialog(legal) { legal = null }
+    LaunchedEffect(Unit) {
+        if (RotRunGraph.ready()) RotRunGraph.repo.refreshCatalog()
+    }
     Column(Modifier.fillMaxWidth().background(chrome.page).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (showClose) {
@@ -63,7 +72,7 @@ fun GetAccessPaywall(
             }
             Spacer(Modifier.weight(1f))
         }
-        CartoonBrain(BrainStyle.Meadow, Modifier.size(120.dp), animated = false)
+        AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(120.dp))
         Text(
             "RotRun Premium",
             color = chrome.ink,
@@ -93,7 +102,7 @@ fun GetAccessPaywall(
         }
         if (showDiscountLink) {
             val plans by PlayCatalog.plans.collectAsState()
-            val offer = plans[Products.YEARLY70]
+            val offer = OfferQuotes.screenTwoQuote(plans)
             val yearly = plans[Products.YEARLY]
             val regularMicros = yearly?.renewalMicros ?: yearly?.priceMicros
             val off = if (offer != null && regularMicros != null) Scoring.discountPercent(regularMicros, offer.priceMicros) else 0
@@ -150,6 +159,9 @@ fun OneTimeOffer(
     val chrome = rot()
     var legal by remember { mutableStateOf<String?>(null) }
     LegalDialog(legal) { legal = null }
+    LaunchedEffect(Unit) {
+        if (RotRunGraph.ready()) RotRunGraph.repo.refreshCatalog()
+    }
     Column(Modifier.fillMaxWidth().background(chrome.page).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (showClose) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -159,15 +171,66 @@ fun OneTimeOffer(
                 ) { Text("✕", color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
             }
         }
-        val offer = PlayCatalog.quote(Products.YEARLY70)
-        val yearly = PlayCatalog.quote(Products.YEARLY)
-        val regularMicros = yearly?.renewalMicros ?: yearly?.priceMicros
+        val catalogStatus by PlayCatalog.status.collectAsState()
+        val plans by PlayCatalog.plans.collectAsState()
+        val offer = OfferQuotes.screenTwoQuote(plans)
+        val regularMicros = offer?.regularMicros ?: offer?.renewalMicros
         val off = if (offer != null && regularMicros != null) Scoring.discountPercent(regularMicros, offer.priceMicros) else 0
-        Text(offer?.formattedPrice ?: "Price from Google Play", color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 34.sp)
-        Text("A one-time yearly offer", color = chrome.muted, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-        Text("This offer shows once. Prices come from Google Play.", color = chrome.muted, fontSize = 14.sp)
+        val strike = offer?.regularFormatted?.takeIf { regular ->
+            offer.regularMicros != null && offer.regularMicros != offer.priceMicros && regular != offer.formattedPrice
+        }
+        Text(
+            "A one-time yearly offer",
+            color = chrome.ink,
+            fontWeight = FontWeight.Bold,
+            fontSize = 28.sp,
+            lineHeight = 34.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 8.dp, start = 8.dp, end = 8.dp),
+        )
+        Text(
+            "This offer shows once. Prices come from Google Play.",
+            color = chrome.muted,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 8.dp, start = 12.dp, end = 12.dp),
+        )
+        Spacer(Modifier.height(16.dp))
+        if (strike != null) {
+            Text(
+                strike,
+                color = chrome.muted,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 18.sp,
+                lineHeight = 24.sp,
+                textDecoration = TextDecoration.LineThrough,
+            )
+            Spacer(Modifier.height(4.dp))
+        }
+        Text(
+            when {
+                offer != null -> offer.formattedPrice
+                catalogStatus == CatalogStatus.Loading -> "Loading price…"
+                else -> "Loading price…"
+            },
+            color = chrome.ink,
+            fontWeight = FontWeight.Bold,
+            fontSize = if (offer != null) 34.sp else 18.sp,
+            lineHeight = if (offer != null) 40.sp else 24.sp,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp),
+        )
         if (offer?.renewalFormatted != null) {
-            Text("then ${offer.renewalFormatted}${Products.periodLabel(Products.YEARLY70)}", color = chrome.muted, fontSize = 14.sp)
+            Text(
+                "then ${offer.renewalFormatted}${Products.periodLabel(Products.YEARLY70)}",
+                color = chrome.muted,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                modifier = Modifier.padding(top = 6.dp),
+            )
         }
         if (off > 0) Text(
             "$off% OFF",
@@ -176,13 +239,22 @@ fun OneTimeOffer(
             fontSize = 13.sp,
             modifier = Modifier.padding(top = 12.dp).rotate(-6f).clip(CircleShape).background(Melt.Orange).padding(horizontal = 14.dp, vertical = 6.dp),
         )
-        CartoonBrain(BrainStyle.Meadow, Modifier.padding(top = 8.dp).size(88.dp), animated = false)
-        Text(if (off > 0) "$off% off your first year" else "A one-time yearly offer", color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 22.sp, textAlign = TextAlign.Center)
+        AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.padding(top = 8.dp).size(88.dp))
+        Text(
+            if (off > 0) "$off% off your first year" else "A one-time yearly offer",
+            color = chrome.ink,
+            fontWeight = FontWeight.Bold,
+            fontSize = 22.sp,
+            lineHeight = 28.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 8.dp),
+        )
         Text(
             "Pay up front for the first year. Then it renews automatically.",
             color = Melt.Muted,
             textAlign = TextAlign.Center,
             fontSize = 15.sp,
+            lineHeight = 21.sp,
             modifier = Modifier.padding(top = 8.dp, start = 12.dp, end = 12.dp),
         )
         Column(
@@ -209,7 +281,10 @@ fun OneTimeOffer(
         }
         Text("Cancel anytime • Money back guarantee", color = Melt.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
         Spacer(Modifier.height(8.dp))
-        PrimaryButton(if (off > 0) "Redeem $off% Off" else "Redeem offer", onClick = onRedeem)
+        PrimaryButton(
+            if (off > 0) "Redeem $off% Off" else "Redeem offer",
+            enabled = offer != null,
+        ) { if (offer != null) onRedeem() }
         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Terms of Use", color = chrome.blue, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.clickable { legal = "terms" })
             Text("Privacy Policy", color = chrome.blue, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.clickable { legal = "privacy" })
@@ -231,12 +306,22 @@ private fun PlanCard(id: String, selected: Boolean, onClick: () -> Unit) {
     val monthly = plans[Products.MONTHLY]
     val chrome = rot()
     val price = quote?.formattedPrice ?: "Price from Google Play"
-    val period = if (quote == null) "" else Products.periodLabel(id)
+    val intro = quote?.renewalFormatted != null && quote.renewalFormatted != quote.formattedPrice
+    val period = when {
+        quote == null -> ""
+        intro && (id == Products.YEARLY || id == Products.YEARLY70) -> " first year"
+        else -> Products.periodLabel(id)
+    }
     val subtitle = when {
         id == Products.LIFETIME -> "One-time purchase"
-        quote?.renewalFormatted != null && quote.renewalFormatted != quote.formattedPrice -> "then ${quote.renewalFormatted}${Products.periodLabel(id)}"
+        intro -> "then ${quote?.renewalFormatted}${Products.periodLabel(id)}"
         id == Products.MONTHLY -> "Billed every month"
         else -> "Billed yearly"
+    }
+    val strike = quote?.let { current ->
+        current.regularFormatted?.takeIf { regular ->
+            intro && current.regularMicros != null && current.regularMicros != current.priceMicros && regular != current.formattedPrice
+        }
     }
     val badge = if (id == Products.YEARLY && quote != null && monthly != null) {
         Scoring.savePercent(monthly.priceMicros, quote.priceMicros)
@@ -264,6 +349,15 @@ private fun PlanCard(id: String, selected: Boolean, onClick: () -> Unit) {
                 )
             }
         }
+        if (strike != null) {
+            Text(
+                strike,
+                color = chrome.muted,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                textDecoration = TextDecoration.LineThrough,
+            )
+        }
         Row(verticalAlignment = Alignment.Bottom) {
             Text(price, color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 28.sp)
             if (period.isNotBlank()) Text(period, color = chrome.muted, fontSize = 15.sp, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
@@ -276,7 +370,7 @@ private fun PlanCard(id: String, selected: Boolean, onClick: () -> Unit) {
 private fun FeatureRow(symbol: String, tint: Color, title: String, body: String, mascot: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (mascot) {
-            CartoonBrain(BrainStyle.Meadow, Modifier.padding(end = 8.dp).size(32.dp), animated = false)
+            AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.padding(end = 8.dp).size(32.dp))
         } else {
             Text(symbol, color = tint, fontSize = 22.sp, modifier = Modifier.width(32.dp))
         }

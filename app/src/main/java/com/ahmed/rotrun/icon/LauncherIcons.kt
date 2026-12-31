@@ -10,12 +10,12 @@ object LauncherIcons {
     val order = listOf("Default", "Grassy", "Spark", "Zen", "Scholar", "Cosmic")
 
     fun preview(name: String): Int = when (name) {
-        "Grassy" -> R.mipmap.ic_launcher_grassy
-        "Spark" -> R.mipmap.ic_launcher_spark
-        "Zen" -> R.mipmap.ic_launcher_zen
-        "Scholar" -> R.mipmap.ic_launcher_scholar
-        "Cosmic" -> R.mipmap.ic_launcher_cosmic
-        else -> R.mipmap.ic_launcher_default
+        "Grassy" -> R.drawable.ic_icon_preview_grassy
+        "Spark" -> R.drawable.ic_icon_preview_spark
+        "Zen" -> R.drawable.ic_icon_preview_zen
+        "Scholar" -> R.drawable.ic_icon_preview_scholar
+        "Cosmic" -> R.drawable.ic_icon_preview_cosmic
+        else -> R.drawable.ic_icon_preview_default
     }
 
     fun apply(context: Context, name: String) {

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Help
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.material.icons.filled.Refresh
@@ -55,6 +56,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -63,14 +65,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ahmed.rotrun.BuildConfig
-import com.ahmed.rotrun.R
 import com.ahmed.rotrun.icon.LauncherIcons
 import com.ahmed.rotrun.data.DeviceAccessReader
 import com.ahmed.rotrun.data.RotRunRepository
+import com.ahmed.rotrun.logic.Lockout
 import com.ahmed.rotrun.data.SavedState
 import com.ahmed.rotrun.data.TrackedApp
 import com.ahmed.rotrun.data.iconStreak
@@ -87,16 +88,14 @@ fun SettingsScreen(state: SavedState, installed: List<TrackedApp>, repo: RotRunR
     var page by rememberSaveable { mutableStateOf("root") }
     var plan by remember { mutableStateOf(state.productId ?: Products.YEARLY) }
     var authError by remember { mutableStateOf(false) }
-    var showDisclosure by remember { mutableStateOf(false) }
     val access by repo.access.collectAsState()
     val context = LocalContext.current
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         repo.refreshAccess()
     }
-    BackHandler(enabled = page != "root" || showDisclosure || authError) {
+    BackHandler(enabled = page != "root" || authError) {
         when {
             authError -> authError = false
-            showDisclosure -> showDisclosure = false
             page == "help" || page == "feedback" || page == "contact" || page == "subscription" -> page = "support"
             page == "plans" -> page = "subscription"
             else -> page = "root"
@@ -104,6 +103,7 @@ fun SettingsScreen(state: SavedState, installed: List<TrackedApp>, repo: RotRunR
     }
     when (page) {
         "styles" -> StylesPage(state, repo) { page = "root" }
+        "routines" -> RoutinesPage(scrollIndependently = false, onBack = { page = "root" })
         "rewards" -> RewardsPage(state, repo) { page = "root" }
         "icon" -> IconPage(state, repo) { page = "root" }
         "support" -> SupportPage { page = it }
@@ -126,7 +126,6 @@ fun SettingsScreen(state: SavedState, installed: List<TrackedApp>, repo: RotRunR
             repo = repo,
             open = { page = it },
             onUsage = { DeviceAccessReader.open(context, DeviceAccessReader.usageIntent(context)) },
-            onAccessibility = { showDisclosure = true },
             onNotifications = {
                 if (Build.VERSION.SDK_INT >= 33 && !access.notifications) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
                 else DeviceAccessReader.open(context, DeviceAccessReader.notificationIntent(context))
@@ -137,21 +136,6 @@ fun SettingsScreen(state: SavedState, installed: List<TrackedApp>, repo: RotRunR
     }
     if (page == "brain") BrainHealthPage(state, repo) { page = "root" }
     if (page == "excluded") ExcludedPage(state, installed, repo) { page = "root" }
-    if (showDisclosure) {
-        AlertDialog(
-            onDismissRequest = { showDisclosure = false },
-            title = { Text("Accessibility") },
-            text = { Text(stringResource(R.string.accessibility_disclosure)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showDisclosure = false
-                    runCatching { context.startActivity(DeviceAccessReader.accessibilityIntent()) }
-                        .onFailure { authError = true }
-                }) { Text("Open settings") }
-            },
-            dismissButton = { TextButton(onClick = { showDisclosure = false }) { Text("Not now") } },
-        )
-    }
     if (authError) {
         AlertDialog(
             onDismissRequest = { authError = false },
@@ -169,7 +153,6 @@ private fun RootSettings(
     repo: RotRunRepository,
     open: (String) -> Unit,
     onUsage: () -> Unit,
-    onAccessibility: () -> Unit,
     onNotifications: () -> Unit,
     onOverlay: () -> Unit,
     onBattery: () -> Unit,
@@ -180,7 +163,7 @@ private fun RootSettings(
         Box(
             Modifier.size(84.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0xFF7DDE9A), Color(0xFF3CB371)))),
             contentAlignment = Alignment.Center,
-        ) { CartoonBrain(BrainStyle.Meadow, Modifier.size(72.dp), animated = false) }
+        ) { AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(72.dp)) }
         Text("Settings", color = chrome.ink, fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
         if (!access.usage) {
             CardGroup {
@@ -196,29 +179,14 @@ private fun RootSettings(
             }
         }
         CardGroup {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Text("Upgrade reminders", color = chrome.ink, fontWeight = FontWeight.Bold)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "One local note a day from Rot about RotRun Premium. Off until you turn this on. RotRun will not ask for notification permission just to send these.",
-                        color = chrome.muted,
-                        fontSize = 13.sp,
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
-                    )
-                    GreenSwitch(state.upgradeReminders) { enabled ->
-                        repo.update { it.copy(upgradeReminders = enabled) }
-                        com.ahmed.rotrun.watch.UpgradeReminders.sync(context, repo.state.value)
-                    }
-                }
-            }
-        }
-        CardGroup {
             RowLink("Brain Health", state.brainHealth, Icons.Default.Favorite, Color(0xFFFF3B30)) { open("brain") }
             Hairline()
             RowLink("Excluded Apps", icon = Icons.Default.Diamond, tint = Color(0xFF5AC8FA)) { open("excluded") }
         }
         CardGroup {
             RowLink("Intervention Style", icon = Icons.Default.Chat, tint = Color(0xFF64B5F6)) { open("styles") }
+            Hairline()
+            RowLink("Routines", icon = Icons.Default.Notifications, tint = Color(0xFFFF9F0A)) { open("routines") }
             Hairline()
             RowLink("Rewards", icon = Icons.Default.CardGiftcard, tint = Color(0xFFFF9F0A)) { open("rewards") }
             Hairline()
@@ -234,13 +202,9 @@ private fun RootSettings(
         CardGroup {
             PermissionRow("Usage Access", "Today’s screen time, pickups, and top apps.", access.usage, onUsage)
             Hairline()
-            PermissionRow("Accessibility", stringResource(R.string.accessibility_disclosure), access.accessibility, onAccessibility)
+            PermissionRow("Display over other apps", "Shows the Rot shield over apps you chose.", access.overlay, onOverlay)
             Hairline()
             PermissionRow("Notifications", "Rot’s notes, focus timer, and Ask my brain.", access.notifications, onNotifications)
-            if (!access.accessibility) {
-                Hairline()
-                PermissionRow("Display over other apps", "Fallback shield when Accessibility is off.", access.overlay, onOverlay)
-            }
             Hairline()
             PermissionRow("Battery", "Keep blocking after a restart and when RotRun is swiped away.", access.batteryUnrestricted, onBattery)
         }
@@ -341,7 +305,38 @@ private fun BrainHealthPage(state: SavedState, repo: RotRunRepository, onBack: (
                     Text(level.restoreCopy, color = chrome.muted, fontSize = 13.sp)
                 }
             }
+            Text("At 0%", color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(chrome.card)) {
+                LockoutToggle(
+                    "0% Hard Lockout",
+                    "When Brain Health hits 0%, blocked apps stay locked. No Ask my brain, no temporary unlocks.",
+                    state.zeroLockout,
+                    enabled = true,
+                ) { repo.setZeroLockout(it) }
+                Hairline()
+                LockoutToggle(
+                    "Focus Mode Recovery",
+                    "Finish ${Lockout.RECOVERY_MINUTES} minutes of Focus Mode to earn +${Lockout.RECOVERY_XP} XP, lift Brain Health above 0% and unlock.",
+                    state.focusRecovery && state.zeroLockout,
+                    enabled = state.zeroLockout,
+                ) { repo.setFocusRecovery(it) }
+            }
         }
+    }
+}
+
+@Composable
+private fun LockoutToggle(title: String, detail: String, on: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
+    val chrome = rot()
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).then(if (enabled) Modifier else Modifier.alpha(0.45f)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, color = chrome.ink, fontWeight = FontWeight.Bold)
+            Text(detail, color = chrome.muted, fontSize = 13.sp)
+        }
+        GreenSwitch(on) { if (enabled) change(it) }
     }
 }
 
@@ -353,16 +348,16 @@ private fun ExcludedPage(state: SavedState, installed: List<TrackedApp>, repo: R
         Column(Modifier.padding(20.dp)) {
             Text("Excluded Apps", color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 22.sp)
             Text("Time spent in these apps won’t lower your brain health (e.g. Maps, Slack, Spotify).", color = chrome.muted, modifier = Modifier.padding(top = 6.dp))
-            Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(chrome.card)) {
-                if (state.excluded.isEmpty()) Text("No apps yet", color = chrome.muted, modifier = Modifier.padding(16.dp))
-                state.excluded.forEach { app ->
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AppGlyph(app.packageName, Modifier.size(36.dp))
-                        Text(app.label, color = chrome.ink, modifier = Modifier.padding(start = 12.dp), fontWeight = FontWeight.SemiBold)
-                    }
-                }
+            if (state.excluded.isEmpty()) Text("No apps yet", color = chrome.muted, modifier = Modifier.padding(top = 12.dp))
+            AppRemoveGrid(state.excluded) { app ->
+                repo.update { it.copy(excluded = it.excluded.filterNot { row -> row.packageName == app.packageName }) }
             }
-            Text("Add More Apps", color = chrome.blue, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp).clickable { picking = true })
+            Box(
+                Modifier.padding(top = 16.dp).fillMaxWidth().height(56.dp).clip(CircleShape).background(chrome.blue).clickable { picking = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Add More Apps", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+            }
         }
     }
     if (picking) {
@@ -386,9 +381,11 @@ private fun StylesPage(state: SavedState, repo: RotRunRepository, onBack: () -> 
         Text("Turn on the styles you want. Let your brain pick one at random.", color = chrome.muted, modifier = Modifier.padding(horizontal = 20.dp))
         StyleToggle("Standard Dialogue", "Chat with your brain", state.standardDialogue) { value -> repo.update { it.copy(standardDialogue = value) } }
         StyleToggle("Breathing Exercise", "4-2-4 then a question", state.breathingExercise) { value -> repo.update { it.copy(breathingExercise = value) } }
-        StyleToggle("Mirror Mode", "FaceTime from your brain, requires camera", state.mirrorMode) { value -> repo.update { it.copy(mirrorMode = value) } }
+        StyleToggle("Mirror Mode", "A video call from your brain, uses the front camera", com.ahmed.rotrun.logic.StylePrefs.mirrorEnabled(state.mirrorMode, state.brainCall)) { value ->
+            repo.update { it.copy(mirrorMode = value, brainCall = value) }
+        }
         StyleToggle("Quick Check", "Need this? Then how long?", state.quickCheck) { value -> repo.update { it.copy(quickCheck = value) } }
-        StyleToggle("Friend cameo", "A roast from a Game Center friend, when they sent you one today", state.friendCameo) { value -> repo.update { it.copy(friendCameo = value) } }
+        StyleToggle("Friend cameo", "A roast from a friend, or Rot if nobody is on the board", state.friendCameo) { value -> repo.update { it.copy(friendCameo = value) } }
     }
 }
 
@@ -441,8 +438,13 @@ private fun RewardsPage(state: SavedState, repo: RotRunRepository, onBack: () ->
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(look.canvas), contentAlignment = Alignment.Center) {
-                    if (unlocked) CartoonBrain(look.brain, Modifier.size(40.dp), animated = false)
-                    else Icon(Icons.Default.Lock, contentDescription = "Locked", tint = Color.White)
+                    if (unlocked) {
+                        RotMascot(
+                            pose = homeSprite(RotEnergy.High, 0.0, reward.themeId),
+                            modifier = Modifier.size(40.dp),
+                            animated = false,
+                        )
+                    } else Icon(Icons.Default.Lock, contentDescription = "Locked", tint = Color.White)
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(look.title, color = if (unlocked) chrome.ink else chrome.muted, fontWeight = FontWeight.Bold, fontSize = 17.sp)
@@ -654,11 +656,11 @@ private fun WidgetPage(onBack: () -> Unit) {
                 Text("Looking sharp today", color = Color.White.copy(alpha = 0.9f))
                 Text("Streak 1", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
             }
-            CartoonBrain(BrainStyle.Meadow, Modifier.size(96.dp), animated = false)
+            AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(96.dp))
         }
     }
     Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(rot().card).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        CartoonBrain(BrainStyle.Meadow, Modifier.size(64.dp), animated = false)
+        AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(64.dp))
         Column(Modifier.padding(start = 12.dp)) {
             Text("Focus", color = rot().ink, fontWeight = FontWeight.Bold)
             Text("15 · 30 · 45 · 60 min", color = rot().muted, fontSize = 13.sp)
@@ -750,7 +752,7 @@ private fun PremiumManage(state: SavedState, repo: RotRunRepository, onBack: () 
         modifier = Modifier.padding(horizontal = 20.dp),
     )
     Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(chrome.card).padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        CartoonBrain(BrainStyle.Meadow, Modifier.size(120.dp), animated = false)
+        AnimatedRotMascot(energyLevel = RotEnergyLevel.High, modifier = Modifier.size(120.dp))
         Text(if (state.premiumActive()) plan else "No plan yet", color = chrome.ink, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.padding(top = 8.dp))
         Text(renews, color = chrome.muted, modifier = Modifier.padding(top = 4.dp))
     }

@@ -1,10 +1,9 @@
 package com.ahmed.rotrun.logic
 
 import kotlin.math.abs
-import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** Shield colours. Background uses the accent hue, saturation at least 0.55, brightness 0.24. */
+/** Shield colours. Background is a near-black tinted with the accent hue (saturation 0.14, brightness 0.16). */
 object ShieldPalette {
     fun accent(id: String): Int = when (id) {
         "stop-scrolling", "brain-first" -> 0xFFE6389E.toInt()
@@ -14,7 +13,7 @@ object ShieldPalette {
         "how-many-hours" -> 0xFF8F5CC7.toInt()
         "future-self" -> 0xFF387A52.toInt()
         "touch-grass" -> 0xFF249E94.toInt()
-        "brain-rest" -> 0xFFF2857A.toInt()
+        "feverish" -> 0xFFCC569A.toInt()
         "how-much-today", "melting" -> 0xFFF28538.toInt()
         "zoned-out" -> 0xFF8C8CE6.toInt()
         "not-again" -> 0xFFF26B6B.toInt()
@@ -23,7 +22,7 @@ object ShieldPalette {
 
     fun background(id: String): Int {
         val color = accent(id)
-        return hsvToArgb(hueOf(color), max(satOf(color), 0.55f), 0.24f)
+        return hsvToArgb(hueOf(color), 0.14f, 0.16f)
     }
 
     private fun hueOf(argb: Int): Float {
@@ -40,15 +39,6 @@ object ShieldPalette {
             else -> 60f * (((r - g) / delta) + 4f)
         }
         return if (hue < 0f) hue + 360f else hue
-    }
-
-    private fun satOf(argb: Int): Float {
-        val r = ((argb shr 16) and 0xFF) / 255f
-        val g = ((argb shr 8) and 0xFF) / 255f
-        val b = (argb and 0xFF) / 255f
-        val maxChannel = maxOf(r, g, b)
-        val minChannel = minOf(r, g, b)
-        return if (maxChannel == 0f) 0f else (maxChannel - minChannel) / maxChannel
     }
 
     private fun hsvToArgb(hue: Float, saturation: Float, value: Float): Int {

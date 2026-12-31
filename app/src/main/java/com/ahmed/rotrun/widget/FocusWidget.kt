@@ -61,7 +61,7 @@ private fun FocusWidgetContent(context: Context, running: Boolean, started: Long
             .background(ColorProvider(Color(0xFF1C3A2A)))
             .padding(10.dp),
     ) {
-        Image(provider = ImageProvider(R.drawable.rot_mascot), contentDescription = "Rot", modifier = GlanceModifier.size(48.dp))
+        Image(provider = ImageProvider(R.drawable.rot_wave_happy), contentDescription = "Rot", modifier = GlanceModifier.size(48.dp))
         Text(
             "FOCUS",
             style = white.copy(fontWeight = FontWeight.Bold),

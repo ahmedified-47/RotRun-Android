@@ -44,10 +44,12 @@ class BlockWatchService : Service() {
     private var overlay: View? = null
     private var shownFor: String? = null
     private var lastFocusWidget = 0L
+    private var lastNotice: String? = null
+    private var foregroundStarted = false
     private val tick = object : Runnable {
         override fun run() {
             checkForeground()
-            handler.postDelayed(this, 2_000)
+            handler.postDelayed(this, 1_000)
         }
     }
 
@@ -68,6 +70,8 @@ class BlockWatchService : Service() {
         if (live === this) live = null
         handler.removeCallbacks(tick)
         hideOverlay()
+        foregroundStarted = false
+        lastNotice = null
         super.onDestroy()
     }
 
@@ -81,12 +85,15 @@ class BlockWatchService : Service() {
     }
 
     private fun startInForeground(text: String = "RotRun is watching the apps you chose.") {
+        if (foregroundStarted && text == lastNotice) return
         val notification = buildNotification(text)
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        foregroundStarted = true
+        lastNotice = text
     }
 
     private fun checkForeground() {
@@ -107,14 +114,11 @@ class BlockWatchService : Service() {
             FocusWidgetProvider.updateAll(this)
         }
         startInForeground(watching)
-        if (BlockAccessibilityService.connected && BlockAccessibilityService.covering) {
-            hideOverlay()
-            return
-        }
         val packageName = UsageReader.foreground(this) ?: run {
             hideOverlay()
             return
         }
+        if (ShieldSession.openedInto(packageName) && (repo.lockedOut() || repo.state.value.focus != null)) ShieldSession.release()
         if (ShieldSession.blocks(packageName)) {
             hideOverlay()
             if (ShieldSession.openedInto(packageName) && !repo.isBlocked(packageName, repo.safetyPackages())) {
@@ -133,7 +137,7 @@ class BlockWatchService : Service() {
         }
         val label = UsageReader.label(this, packageName)
         if (Settings.canDrawOverlays(this)) {
-            if (shownFor != packageName || overlay == null) {
+            if (shownFor != packageName || overlay == null || ShieldOverlay.kindOf(overlay) != repo.shieldKind()) {
                 hideOverlay()
                 overlay = ShieldOverlay.show(
                     context = this,
@@ -168,7 +172,6 @@ class BlockWatchService : Service() {
     private fun openAsk(packageName: String, label: String) {
         ShieldSession.hold(packageName)
         hideOverlay()
-        BlockAccessibilityService.dismiss()
         if (!RotRunGraph.ready()) {
             ShieldSession.release()
             return
@@ -237,6 +240,11 @@ class BlockWatchService : Service() {
 
         fun dismiss() {
             live?.hideOverlay()
+        }
+
+        fun refresh() {
+            val service = live ?: return
+            service.handler.post { service.checkForeground() }
         }
     }
 }

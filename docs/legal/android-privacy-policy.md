@@ -10,7 +10,7 @@ Contact: rotrunsupport@gmail.com
 
 ## Introduction
 
-RotRun is a digital-wellbeing app for Android. It helps you limit distracting apps with Usage Access and Accessibility, run Focus sessions, and score “Brain Health.”
+RotRun is a digital-wellbeing app for Android. It helps you limit distracting apps with Usage Access and display over other apps, run Focus sessions, and score “Brain Health.”
 
 This policy describes the information RotRun processes on your device and, when you sign in, on your RotRun account. RotRun is provided by an independent developer. Signing in with Google creates a RotRun account. Block lists, rules, streak, Daily XP, and screen-time readings listed below can sync to that account.
 
@@ -33,7 +33,7 @@ Signing in with Google creates your RotRun account. RotRun does not ask you to r
 
 ## Usage Access and blocking
 
-With your permission, RotRun uses Android Usage Access to show usage, and Accessibility to apply shields to apps you select and refresh blocking. If Accessibility is off, RotRun can use display over other apps as a fallback shield. You can also allow RotRun to ignore battery optimisation so blocking keeps running.
+With your permission, RotRun uses Android Usage Access to show usage and to see which app is in front, and display over other apps to apply shields to apps you select. RotRun does not use an Accessibility service. You can also allow RotRun to ignore battery optimisation so blocking keeps running.
 
 Android may ask you to turn these on in system Settings. RotRun does not receive biometric templates.
 
@@ -105,7 +105,7 @@ Emails you send to rotrunsupport@gmail.com are kept as needed to handle your req
 
 You can:
 
-- Turn off Usage Access, Accessibility, display over other apps, Camera, Microphone, or Notifications for RotRun in Android Settings.
+- Turn off Usage Access, display over other apps, Camera, Microphone, or Notifications for RotRun in Android Settings.
 - Email rotrunsupport@gmail.com to ask us to delete account data we hold. Deleting the app removes the Google session stored on the device.
 - Forget everything Rot remembers. Streak and XP stay.
 - Cancel or manage RotRun Premium in Manage Subscription in the app, or in Google Play’s subscription settings.
@@ -115,7 +115,7 @@ Depending on where you live, you may have rights to access, correct, or delete p
 
 ## Children
 
-RotRun is not directed at children under 13, and we do not knowingly collect personal information from children under 13. Usage Access and Accessibility are for the person who turns them on for this device. If you believe a child has sent us personal information, email rotrunsupport@gmail.com and we will delete it from our inbox where reasonably possible.
+RotRun is not directed at children under 13, and we do not knowingly collect personal information from children under 13. Usage Access is for the person who turns it on for this device. If you believe a child has sent us personal information, email rotrunsupport@gmail.com and we will delete it from our inbox where reasonably possible.
 
 ## Changes
 

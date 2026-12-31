@@ -16,7 +16,7 @@ Prices come from Google Play. Nothing is hard-coded. Product ids: `com.ahmed.rot
 
 ## Blocking
 
-The app picker lists launchable apps (MAIN/LAUNCHER). It does not use `QUERY_ALL_PACKAGES`. Free accounts block one app. Premium blocks unlimited apps. The shield is an Accessibility overlay, with a display-over-other-apps fallback. Schedules and per-app daily limits are enforced on Android. Signed-in blocker lists are backed up to Supabase with `client_id` prefixed `android:` so iOS rows are left alone.
+The app picker lists launchable apps (MAIN/LAUNCHER). It does not use `QUERY_ALL_PACKAGES`. Free accounts block one app. Premium blocks unlimited apps. The shield uses Usage Access to see the foreground app and display over other apps to cover it. Schedules and per-app daily limits are enforced on Android. Signed-in blocker lists are backed up to Supabase with `client_id` prefixed `android:` so iOS rows are left alone.
 
 ## Deep links
 

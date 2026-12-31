@@ -1,119 +1,134 @@
-Last updated: 12 September 2026
+Last updated: 28 December 2026
 
 Contact: rotrunsupport@gmail.com
 
 ## Introduction
 
-RotRun is a digital-wellbeing app for Android. It helps you limit distracting apps with Usage Access and Accessibility, run Focus sessions, and score “Brain Health.”
+RotRun is a digital-wellbeing app for iPhone and Android. This policy covers both apps. Rot chat, voice, screen-time sync, the leaderboard, and friends use the same RotRun account on each.
 
-This policy describes the information RotRun processes on your device and, when you sign in, on your RotRun account. RotRun is provided by an independent developer. Signing in with Google creates a RotRun account. Block lists, rules, streak, Daily XP, and screen-time readings listed below can sync to that account.
+You sign in with Apple on iPhone and with Google on Android. Both sign-ins go through Supabase.
 
-If something is not listed here, we do not collect it.
+Couch Reset is an iPhone feature. It is described in this policy, not in a separate one.
 
-## Information we process
+RotRun is provided by an independent developer. If something is not listed here, we do not collect it.
 
-On your device, RotRun stores settings and activity needed to run the app, including:
+## Account and sign-in
 
-- Apps you choose to block or exclude, Focus and Brick lists, and shield state. When you are signed in, those lists and rules sync to your account.
-- Usage Access totals and app names, used for stats, Brain Health, XP, and widgets. When you are signed in, today’s minutes, pickups, top apps, the category Android already assigns to those apps, hourly totals, and daily totals can sync to your account.
-- Focus session state, streak, Brain Health difficulty, theme, app icon, and intervention-style preferences. Streak syncs to your account when you are signed in.
-- Brain state such as daily XP, Ask-my-brain counts, and related scores. Daily XP (display name and XP) syncs when you are signed in.
-- Whether you have an active RotRun Premium entitlement (product identifier and renewal date from Google Play Billing), stored locally.
-- If you sign in, the Google account identifier and email Google shares for sign-in. RotRun does not receive your Google password.
-- Messages you send in Talk to Brain, recent turns, and the client context sent with a chat: local time, timezone, XP, streak, screen-time goal, Brain Health, today’s screen time, pickups, focus time, and today’s top apps. You can ask Rot to forget saved memories. Streak and XP stay.
-- Microphone audio if you start a voice call. Voice is a Premium feature.
+Signing in creates a RotRun account held with Supabase. On iPhone, sign-in is Sign in with Apple. RotRun stores the Supabase user id, the Apple email if Apple shares it, and the sign-in tokens in the Keychain. Apple may also share your name. On Android, sign-in is with Google. Google shares an account identifier and email. RotRun does not receive your Google password, and the sign-in session stays on the device. On both phones, the profile stores the user id and timezone.
 
-Signing in with Google creates your RotRun account. RotRun does not ask you to register a separate email or password with us.
+You can add a first name, last name, and an optional profile photo. The leaderboard shows your first name and last initial. The photo is stored in RotRun’s Supabase storage and can be shown on the leaderboard and to accepted friends.
 
-## Usage Access and blocking
+The age range you choose in Android onboarding, such as Under 18 or 18–24, stays on the device. It is not a date of birth.
 
-With your permission, RotRun uses Android Usage Access to show usage, and Accessibility to apply shields to apps you select and refresh blocking. If Accessibility is off, RotRun can use display over other apps as a fallback shield. You can also allow RotRun to ignore battery optimisation so blocking keeps running.
+## Rot chat and voice
 
-Android may ask you to turn these on in system Settings. RotRun does not receive biometric templates.
+Rot chat and voice go through the Supabase agent-qa function to xAI (api.x.ai). To generate a reply, agent-qa forwards the message, recent turns, memories, and the screen-time report (top apps, minutes, and pickups). Chat history and memories are stored with your RotRun account in Supabase. Forget memories is in the chat. That clears saved memories and leaves the account in place.
 
-Usage figures and the names of apps you use or try to open are processed on your device and in RotRun’s widget. When you are signed in, the daily figures described above can sync to your account. We do not operate a website or server that receives a public dashboard of your screen time.
+Before chat is sent, RotRun asks for consent to use the AI features. That consent is stored with your account.
 
-## Health and fitness
+On a live voice call, audio is sent to xAI. The xAI key stays on the server. On iPhone, speech recognition can also turn speech into text on the device for voice input. Voice is a Premium feature.
 
-RotRun on Android does not read Health Connect, count sit-ups, log runs, or write workouts.
+## Screen time
 
-Brain Health is a gamified score based on screen time and Focus. It is not a medical or mental-health diagnosis.
+When you are signed in, minutes, pickups, and top apps can sync to your RotRun account in Supabase, along with daily minutes. On Android, the sync can also include the category Android already assigns to those apps, hourly totals, and daily totals.
 
-RotRun does not request GPS or precise location permission.
+RotRun does not publish a public dashboard of your screen time, and it does not read another person’s screen time.
 
-## Camera
+## Blocking
 
-If you grant camera access, RotRun uses the camera for Mirror Mode interventions that show a live front-camera preview.
+On iPhone, blocking uses Apple Screen Time shields (Family Controls, Managed Settings, and Device Activity). Screen Time authorization may ask you to confirm with Face ID or your device passcode. RotRun does not receive biometric templates or Face ID data.
 
-Camera frames are processed on the device for that feature. RotRun does not record, save, or upload photos or video from the camera.
+On Android, blocking uses Usage Access and display over other apps. Usage Access provides today’s screen time, pickups, top apps, and which app is in front. Display over other apps shows your block screen over an app you chose. RotRun does not use an Accessibility service. You can allow RotRun to ignore battery optimization so blocking keeps running after a restart and when the app is swiped away. Android block lists and rules sync to the account when you are signed in.
 
-## Notifications and widgets
+## Leaderboard and friends
 
-RotRun can schedule local notifications (for example Ask-my-brain, and an upgrade reminder if you turn that on). These are delivered by Android on your device. RotRun does not use remote push notifications.
+Leaderboard Daily XP, display name, and profile photo link are stored in Supabase. Other signed-in users can see the names, photos, and Daily XP on the board.
 
-A notification may include the display name of an app you were trying to open, so the intervention can continue.
+Friends are stored in RotRun’s Supabase project, not only in Game Center. That includes a friend request, whether it was accepted or declined, and a short invite code on your profile. An accepted friend can see your first name, last initial, profile photo, and today’s Daily XP, including in a friend cameo. RotRun does not read a friend’s screen time.
 
-If you add RotRun widgets, they show local data such as Brain Health, streak, and Focus state.
+Game Center can still be used on iPhone for Apple’s leaderboard. Android does not use Game Center.
 
-## Leaderboard and Rot chat
+## Couch Reset and camera
 
-The Daily XP leaderboard, when you are signed in, reads display name and XP for the current day. This build does not show a Friends leaderboard and does not use Game Center. RotRun does not share receipts, ransom notes, audio slaps, or duels from the leaderboard.
+On iPhone, Couch Reset can use the camera to count sit-ups on the device. Camera frames for that count stay on the device.
 
-Talk to Brain asks you to sign in with Google. Chat messages, recent turns, and the client context above are sent so Rot can reply. Forgetting clears those memories. Streak and XP stay.
+On both phones, a Brain Call or Mirror intervention can show a live front-camera preview. RotRun does not record, save, or upload photos or video from that preview. A profile photo is separate: it is a photo you choose to add to your account.
 
-If you start a voice call, audio is processed by the voice service reached through RotRun’s account service. The key for that service stays on the server.
+The current iPhone build does not use Apple Health. Android does not read Health Connect and does not write workouts.
 
 ## Purchases
 
-RotRun Premium is sold through Google Play Billing. Google processes payment. RotRun receives entitlement information such as product identifier, whether the subscription is active, and renewal date. We do not receive your full payment card number.
+RotRun Premium is sold through the App Store on iPhone and Google Play on Android. Plans include monthly and yearly subscriptions, and a one-time Lifetime purchase. Apple and Google process payment. RotRun receives entitlement information such as the product identifier and whether Premium is active. We do not receive your full payment card number. When you are signed in, purchase details needed to check the entitlement can be sent to your Supabase account.
 
-Google’s privacy policy applies to Play billing.
+Deleting your account does not cancel a subscription. Cancel it separately in the App Store or in Google Play. A Lifetime purchase does not renew.
+
+## Advertising and analytics
+
+RotRun does not show ads, does not use an advertising ID, and does not include analytics, advertising, or crash-reporting SDKs. We do not use screen time, camera data, or chat for third-party advertising.
+
+## Notifications
+
+Notifications are local only. RotRun does not use remote push. A notification may include the name of an app you were trying to open, so the intervention can continue. Widgets show local data such as Brain Health and Focus.
 
 ## How we use information
 
 We use the information above to:
 
-- Provide blocking, Focus, interventions, stats, widgets, and Rot chat you request.
-- Remember your settings and streak rewards.
-- Keep your account, block lists, streak, Daily XP, and screen-time readings in sync when you are signed in.
-- Process Premium purchases through Google Play.
-- Respond if you email us.
+- Provide blocking, Focus, Rot chat, voice, stats, the leaderboard, and friends.
 
-We do not use your Usage Access or camera data to serve third-party advertising. We do not currently include third-party analytics, advertising, or crash-reporting SDKs in RotRun.
+- Keep your account, profile, screen-time readings, Daily XP, chat, and friend requests when you are signed in.
+
+- Process Premium purchases through the App Store and Google Play.
+
+- Reply if you email us.
 
 ## Sharing
 
 RotRun does not sell your personal information.
 
-Information may be processed by Google when you use Google sign-in or Google Play Billing, and by RotRun’s account service for the account, sync, and chat described above.
+Apple processes Sign in with Apple, Screen Time, Game Center, and App Store payments when you use those iPhone services. Google processes Google sign-in and Google Play payments on Android. Supabase holds the account, profile, screen-time sync, Daily XP, chat, memories, friend requests, and profile photos. xAI (api.x.ai) receives the message, recent turns, memories, and the screen-time report when Rot replies, and voice audio when you start a live call.
 
-If you send Help, Feedback, a bug report, or Contact mail, that message (including any diagnostics you leave in the template, such as app version, Android version, and device model) goes to rotrunsupport@gmail.com so we can reply. We do not share those emails with advertisers.
+Other signed-in users can see the leaderboard name, photo, and Daily XP. Accepted friends can see the friend details described above.
+
+If you email rotrunsupport@gmail.com, that message (including diagnostics you leave in, such as app version, iOS or Android version, and device model) is used to reply. We do not share those emails with advertisers.
+
+## Deletion
+
+Deleting your RotRun account permanently deletes the account and the data linked to it on our servers, including profile and display name, email and sign-in link, profile photo, AI chat history and memories, screen-time summaries, streaks, XP, and friend links. Forget memories, in the chat, clears saved memories and does not delete the account.
+
+You can request deletion at https://ahmedified-47.github.io/rotrun-site/delete-account.html, or by emailing rotrunsupport@gmail.com. We complete email deletion requests within 30 days.
+
+Deleting the account does not cancel a Google Play or App Store subscription.
 
 ## Retention
 
-On-device RotRun data remains until you change settings, delete the app, or reset the device. Uninstalling RotRun removes the app’s local store. Data in your RotRun account remains until you ask us to delete it. Purchase records remain with Google under Google’s policies.
+On-device RotRun data remains until you change settings, delete the app, or reset the device. Uninstalling removes the local store. On Android, a device backup can include that local data if Android backup is on for this app. Data in your Supabase account remains until you delete the account or we complete an email deletion request. Purchase records remain with Apple or Google. Game Center data remains with Apple.
 
-Emails you send to rotrunsupport@gmail.com are kept as needed to handle your request and for ordinary correspondence.
-
-## Your choices and rights
+## Your choices
 
 You can:
 
-- Turn off Usage Access, Accessibility, display over other apps, Camera, Microphone, or Notifications for RotRun in Android Settings.
-- Email rotrunsupport@gmail.com to ask us to delete account data we hold. Deleting the app removes the Google session stored on the device.
-- Forget everything Rot remembers. Streak and XP stay.
-- Cancel or manage RotRun Premium in Manage Subscription in the app, or in Google Play’s subscription settings.
-- Delete the app to remove RotRun’s local data.
+- Turn off Screen Time, Camera, Microphone, or Speech Recognition for RotRun in iOS Settings, or Usage Access, display over other apps, battery optimization, Camera, or Microphone in Android Settings.
 
-Depending on where you live, you may have rights to access, correct, or delete personal information we hold (for example emails you sent us, and account data we hold). Contact rotrunsupport@gmail.com. We will not be able to retrieve Usage Access samples that exist only on your device; use Android Settings for those.
+- Use Forget memories in Rot chat.
+
+- Change or skip a profile photo.
+
+- Cancel or manage RotRun Premium in the App Store or in Google Play.
+
+- Delete the app to remove local data.
+
+- Delete your account as described under Deletion. That does not cancel a subscription.
+
+Depending on where you live, you may have rights to access, correct, or delete personal information we hold, including emails you sent us and account data. Contact rotrunsupport@gmail.com. We cannot retrieve screen-time detail that exists only on the device.
 
 ## Children
 
-RotRun is not directed at children under 13, and we do not knowingly collect personal information from children under 13. Usage Access and Accessibility are for the person who turns them on for this device. If you believe a child has sent us personal information, email rotrunsupport@gmail.com and we will delete it from our inbox where reasonably possible.
+RotRun is not directed at children under 13, and we do not knowingly collect personal information from children under 13. Screen Time and Usage Access are for the person who turns them on for the device. If you believe a child has sent us personal information, email rotrunsupport@gmail.com and we will delete it where reasonably possible.
 
 ## Changes
 
-We may update this Privacy Policy when RotRun’s practices change. The “Last updated” date at the top of that page will change when a revision is published. Continued use after an update means the revised policy applies to that use.
+We may update this Privacy Policy when RotRun’s practices change. The “Last updated” date at the top of this page will change. Continued use after an update means the revised policy applies to that use.
 
 ## Contact
 

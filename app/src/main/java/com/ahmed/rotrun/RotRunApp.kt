@@ -45,6 +45,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handle(intent: Intent?) {
+        val routine = intent?.getStringExtra(com.ahmed.rotrun.watch.RotRoutineAlarms.EXTRA_MESSAGE)
+        if (!routine.isNullOrBlank() && RotRunGraph.ready()) {
+            RotRunGraph.repo.ingestRoutine(routine)
+            intent.removeExtra(com.ahmed.rotrun.watch.RotRoutineAlarms.EXTRA_MESSAGE)
+        }
+        if (RotRunGraph.ready()) {
+            com.ahmed.rotrun.watch.UpgradeReminders.consumePaywallTap(intent, RotRunGraph.repo::requestPaywall)
+        }
         val uri = intent?.data ?: return
         if (uri.scheme != "rotrun") return
         val repo = RotRunGraph.repo
@@ -85,10 +93,9 @@ class InterventionActivity : ComponentActivity() {
         }
         if (packageName.isNotBlank()) {
             com.ahmed.rotrun.watch.ShieldSession.hold(packageName)
-            com.ahmed.rotrun.watch.BlockAccessibilityService.dismiss()
             com.ahmed.rotrun.watch.BlockWatchService.dismiss()
         }
-        if (mode != "shield") RotRunGraph.repo.chargeAskBrain(token)
+        if (mode != "shield" && !RotRunGraph.repo.lockedOut()) RotRunGraph.repo.chargeAskBrain(token)
         setContent {
             RotRunTheme {
             androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
@@ -100,10 +107,11 @@ class InterventionActivity : ComponentActivity() {
                     onDismiss = { goHome() },
                     onUnlock = { minutes ->
                         if (!RotRunGraph.repo.grantUnlock(minutes)) {
-                            RotRunGraph.repo.toast("Unlock waits until Focus ends")
+                            if (RotRunGraph.repo.state.value.focus != null && !RotRunGraph.repo.lockedOut()) {
+                                RotRunGraph.repo.toast("Unlock waits until Focus ends")
+                            }
                         } else {
                             com.ahmed.rotrun.watch.ShieldSession.markOpened(packageName)
-                            com.ahmed.rotrun.watch.BlockAccessibilityService.dismiss()
                             com.ahmed.rotrun.watch.BlockWatchService.dismiss()
                             packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
                                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -123,7 +131,6 @@ class InterventionActivity : ComponentActivity() {
         if (!com.ahmed.rotrun.watch.ShieldSession.openedInto(packageName)) {
             com.ahmed.rotrun.watch.ShieldSession.release()
         }
-        com.ahmed.rotrun.watch.BlockAccessibilityService.dismiss()
         com.ahmed.rotrun.watch.BlockWatchService.dismiss()
         super.onDestroy()
     }

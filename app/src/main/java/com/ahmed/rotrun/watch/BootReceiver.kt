@@ -13,5 +13,7 @@ class BootReceiver : BroadcastReceiver() {
         WatchController.sync(context, state)
         BlockScheduler.scheduleNext(context, state)
         RefreshWork.enqueue(context)
+        RotRoutineAlarms.rescheduleAll(context)
+        UpgradeReminders.sync(context, state)
     }
 }

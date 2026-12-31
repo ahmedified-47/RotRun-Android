@@ -4,7 +4,17 @@ import android.app.Activity
 import android.content.Context
 import com.ahmed.rotrun.billing.PlayBilling
 import com.ahmed.rotrun.icon.LauncherIcons
+import com.ahmed.rotrun.logic.AccountEntitlements
 import com.ahmed.rotrun.logic.BlockRules
+import com.ahmed.rotrun.logic.BrainHealthLevel
+import com.ahmed.rotrun.logic.LaunchPaywall
+import com.ahmed.rotrun.logic.LaunchPaywallDecision
+import com.ahmed.rotrun.logic.Lockout
+import com.ahmed.rotrun.logic.OfferQuotes
+import com.ahmed.rotrun.logic.PlayCatalog
+import com.ahmed.rotrun.logic.ShieldKind
+import com.ahmed.rotrun.logic.UsageGuard
+import com.ahmed.rotrun.logic.UsageReading
 import com.ahmed.rotrun.logic.PaywallGate
 import com.ahmed.rotrun.logic.Products
 import com.ahmed.rotrun.logic.Scoring
@@ -62,6 +72,12 @@ class RotRunRepository(context: Context) {
     private val _access = MutableStateFlow(DeviceAccess())
     val access: StateFlow<DeviceAccess> = _access.asStateFlow()
 
+    private val _entitlementResolution = MutableStateFlow(false)
+    val entitlementResolution: StateFlow<Boolean> = _entitlementResolution.asStateFlow()
+
+    private val _paywallRequests = MutableStateFlow(0)
+    val paywallRequests: StateFlow<Int> = _paywallRequests.asStateFlow()
+
     private val _batteryAsk = MutableStateFlow(false)
     val batteryAsk: StateFlow<Boolean> = _batteryAsk.asStateFlow()
 
@@ -69,15 +85,40 @@ class RotRunRepository(context: Context) {
     val pulses: SharedFlow<UiPulse> = _pulses.asSharedFlow()
     private var host: WeakReference<Activity>? = null
     val backend = Backend(app, this)
-    private val billing = PlayBilling(app, ::applyEntitlement, ::toast)
+    private val billing = PlayBilling(
+        app,
+        ::applyPlayEntitlement,
+        ::toast,
+        accountId = { backend.userId },
+        onPurchases = ::syncPlayPurchases,
+    )
     private val launchFinished = AtomicBoolean(false)
+    private var entitlementSettled = false
+    @Volatile private var suppressHomePaywallOnce = false
+    @Volatile private var coldLaunchPaywallPending = true
+    private val cachedPremiumAtLaunch = _state.value.premiumActive()
+    private var playSettled = false
+    private var playActive = false
+    private var playProductId: String? = null
+    private var playLifetime = false
+    private var serverSettled = false
+    private var serverFetchOk = false
+    private var serverGrant: AccountEntitlements.Grant? = null
+    private var awaitingRestore = false
 
     fun attach(activity: Activity) {
         host = WeakReference(activity)
     }
 
     fun requestPaywall() {
-        if (PaywallGate.shows) _pulses.tryEmit(UiPulse.OpenPaywall)
+        if (!PaywallGate.shows) return
+        billing.refresh()
+        _paywallRequests.value = _paywallRequests.value + 1
+        _pulses.tryEmit(UiPulse.OpenPaywall)
+    }
+
+    fun refreshCatalog() {
+        billing.refresh()
     }
 
     fun clearToast() {
@@ -106,7 +147,9 @@ class RotRunRepository(context: Context) {
         if (!launchFinished.compareAndSet(false, true)) return
         billing.start()
         backend.restore()
+        refreshAccountEntitlements()
         BlockScheduler.scheduleNext(app, _state.value)
+        com.ahmed.rotrun.watch.UpgradeReminders.sync(app, _state.value)
         com.ahmed.rotrun.watch.RefreshWork.enqueue(app)
         refreshAccess()
         refreshUsage()
@@ -114,6 +157,23 @@ class RotRunRepository(context: Context) {
         considerBatteryPrompt(_state.value)
         LauncherIcons.apply(app, _state.value.appIcon)
         scope.launch(Dispatchers.IO) { backend.syncAccount(_state.value, allowPull = true) }
+        refreshFriendCameo()
+    }
+
+    fun refreshFriendCameo() {
+        if (!_state.value.friendCameo) return
+        scope.launch(Dispatchers.IO) {
+            val graph = backend.loadFriendGraph() ?: return@launch
+            val snapshot = _usage.value
+            val xp = Scoring.dailyXp(
+                (snapshot.todaySeconds / 60).toInt(),
+                _state.value.goalHours * 60,
+                _state.value.askBrainCount,
+                _state.value.ransomDebit,
+                _state.value.recoveryXp,
+            )
+            backend.rememberFriendCameo(graph, xp)
+        }
     }
 
     fun onForeground() {
@@ -122,7 +182,10 @@ class RotRunRepository(context: Context) {
         refreshUsage()
         loadInstalled()
         billing.start()
+        refreshAccountEntitlements()
+        com.ahmed.rotrun.watch.RotRoutineAlarms.rescheduleAll(app)
         com.ahmed.rotrun.watch.UpgradeReminders.sync(app, _state.value)
+        refreshFriendCameo()
         com.ahmed.rotrun.watch.RotNudges.consider(app, this)
     }
 
@@ -144,15 +207,16 @@ class RotRunRepository(context: Context) {
         _refreshing.value = true
         scope.launch {
             val snapshot = withContext(Dispatchers.Default) { UsageReader.read(app, _state.value) }
-            _usage.value = snapshot
+            applyUsage(snapshot)
+            val kept = _usage.value
             publishWidget()
             _refreshing.value = false
             withContext(Dispatchers.IO) {
-                backend.syncScreenTime(snapshot)
+                backend.syncScreenTime(kept)
                 backend.syncStreak(_state.value)
-                if (snapshot.authorized) {
-                    val xp = Scoring.dailyXp((snapshot.todaySeconds / 60).toInt(), _state.value.goalHours * 60, _state.value.askBrainCount, _state.value.ransomDebit)
-                    backend.syncXp(xp, "You")
+                if (kept.authorized) {
+                    val xp = Scoring.dailyXp((kept.todaySeconds / 60).toInt(), _state.value.goalHours * 60, _state.value.askBrainCount, _state.value.ransomDebit, _state.value.recoveryXp)
+                    backend.syncXp(xp, backend.savedDisplayName())
                 }
             }
         }
@@ -176,6 +240,9 @@ class RotRunRepository(context: Context) {
         }
         publishWidget()
         WatchController.sync(app, next)
+        if (previous.premiumActive() != next.premiumActive()) {
+            com.ahmed.rotrun.watch.UpgradeReminders.sync(app, next)
+        }
         if (previous.appIcon != next.appIcon) LauncherIcons.apply(app, next.appIcon)
         if (previous.blockers != next.blockers || previous.appLists != next.appLists) {
             considerBatteryPrompt(next)
@@ -189,16 +256,63 @@ class RotRunRepository(context: Context) {
     fun applyRemoteBlocks(lists: List<AppList>, blockers: List<Blocker>) {
         if (lists.isEmpty() && blockers.isEmpty()) return
         update { current ->
-            current.copy(
+            val next = current.copy(
                 appLists = lists.ifEmpty { current.appLists },
                 blockers = blockers.ifEmpty { current.blockers },
             )
+            if (entitlementSettled && !next.premiumActive()) clampFreeBlocks(next) else next
         }
     }
 
-    fun advance() = update { stepForward(it) }
+    fun advance() = update { com.ahmed.rotrun.logic.ShortOnboarding.advance(it, backend.signedIn) }
 
-    fun back() = update { stepBack(it) }
+    fun back() = update { com.ahmed.rotrun.logic.ShortOnboarding.back(it) }
+
+    fun finishOnboarding() = update { current ->
+        val finished = com.ahmed.rotrun.logic.ShortOnboarding.finish(current)
+        suppressHomePaywallOnce = true
+        coldLaunchPaywallPending = false
+        finished
+    }
+
+    fun declineOnboardingAccess() = update { current ->
+        val gate = OfferQuotes.screenTwoGate(PlayCatalog.status.value, PlayCatalog.plans.value)
+        val next = com.ahmed.rotrun.logic.ShortOnboarding.declineAccess(
+            current,
+            openScreenTwo = gate != OfferQuotes.ScreenTwoGate.Skip,
+        )
+        if (next.onboardingCompleted) {
+            suppressHomePaywallOnce = true
+            coldLaunchPaywallPending = false
+        }
+        next
+    }
+
+    fun leaveOnboardingOffer() = update { current ->
+        suppressHomePaywallOnce = true
+        coldLaunchPaywallPending = false
+        com.ahmed.rotrun.logic.ShortOnboarding.leaveOffer(current)
+    }
+
+    fun coldLaunchPaywallDecision(): LaunchPaywallDecision = LaunchPaywall.decide(
+        paywallShows = PaywallGate.shows,
+        signedIn = backend.signedIn,
+        onboardingCompleted = _state.value.onboardingCompleted,
+        coldLaunchPending = coldLaunchPaywallPending,
+        cachedPremium = cachedPremiumAtLaunch,
+        entitlementsResolved = playSettled && (serverSettled || !backend.signedIn),
+        premiumNow = _state.value.premiumActive(),
+    )
+
+    fun finishColdLaunchPaywall() {
+        coldLaunchPaywallPending = false
+    }
+
+    fun consumeHomePaywallSuppress(): Boolean {
+        val skip = suppressHomePaywallOnce
+        suppressHomePaywallOnce = false
+        return skip
+    }
 
     fun declineAccess() = update { current ->
         val offerMissing = OnboardingStep.OneTimeOffer.skipped(current.copy(yearly70Dismissed = false, premium = false))
@@ -225,30 +339,138 @@ class RotRunRepository(context: Context) {
         billing.buy(activity, productId)
     }
 
-    fun restore() = billing.restore()
+    fun restore() {
+        awaitingRestore = true
+        billing.restore()
+        refreshAccountEntitlements()
+    }
 
-    private fun applyEntitlement(productId: String?, lifetime: Boolean, active: Boolean) {
-        update { current ->
-            if (!active) {
-                current.copy(premium = false, lifetime = false, productId = null, premiumUntil = 0L)
-            } else {
-                val next = current.copy(
-                    premium = true,
-                    lifetime = lifetime,
-                    productId = productId,
-                    premiumUntil = if (lifetime) Long.MAX_VALUE / 4 else System.currentTimeMillis() + 400L * 24 * 60 * 60 * 1000,
-                )
-                if (!next.onboardingCompleted && OnboardingStep.fromRaw(next.onboardingStep).let {
-                        it == OnboardingStep.GetAccess || it == OnboardingStep.OneTimeOffer || it == OnboardingStep.PurchaseComplete
-                    }
-                ) {
-                    stepForward(next.copy(onboardingStep = OnboardingStep.PurchaseComplete.raw - 1))
+    fun refreshAccountEntitlements() {
+        if (!backend.signedIn) {
+            serverSettled = true
+            serverFetchOk = true
+            serverGrant = null
+            reconcileEntitlements()
+            publishEntitlementResolution()
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            val rows = backend.fetchEntitlements()
+            withContext(Dispatchers.Main) {
+                serverSettled = true
+                if (rows != null) {
+                    serverFetchOk = true
+                    serverGrant = AccountEntitlements.activeGrant(rows, System.currentTimeMillis())
                 } else {
-                    next
+                    serverFetchOk = false
+                }
+                reconcileEntitlements()
+            }
+        }
+    }
+
+    fun onSignedOut() {
+        serverSettled = true
+        serverFetchOk = true
+        serverGrant = null
+        reconcileEntitlements()
+        publishEntitlementResolution()
+    }
+
+    private fun syncPlayPurchases(purchases: List<AccountEntitlements.PlayPurchase>) {
+        if (purchases.isEmpty() || !backend.signedIn) return
+        scope.launch(Dispatchers.IO) {
+            backend.syncPlayPurchases(purchases)
+            val rows = backend.fetchEntitlements()
+            withContext(Dispatchers.Main) {
+                if (rows != null) {
+                    serverSettled = true
+                    serverFetchOk = true
+                    serverGrant = AccountEntitlements.activeGrant(rows, System.currentTimeMillis())
+                    reconcileEntitlements()
                 }
             }
         }
-        if (active) toast("RotRun Premium is on.")
+    }
+
+    private fun applyPlayEntitlement(productId: String?, lifetime: Boolean, active: Boolean) {
+        playSettled = true
+        playActive = active
+        playProductId = productId
+        playLifetime = lifetime
+        reconcileEntitlements()
+    }
+
+    private fun reconcileEntitlements() {
+        val now = System.currentTimeMillis()
+        val fallbackUntil = now + 400L * 24 * 60 * 60 * 1000
+        val merged = AccountEntitlements.merge(
+            playActive = playActive,
+            playProductId = playProductId,
+            playLifetime = playLifetime,
+            server = serverGrant,
+            now = now,
+            playFallbackUntil = fallbackUntil,
+        )
+        val wasPremium = _state.value.premiumActive()
+        if (merged != null) {
+            applyGrant(merged)
+            entitlementSettled = playSettled
+            if (!wasPremium) toast("RotRun Premium is on.")
+        } else if (
+            AccountEntitlements.shouldClear(
+                playSettled = playSettled,
+                playActive = playActive,
+                signedIn = backend.signedIn,
+                serverSettled = serverSettled,
+                serverFetchOk = serverFetchOk,
+                merged = merged,
+            )
+        ) {
+            update { current ->
+                current.copy(premium = false, lifetime = false, productId = null, premiumUntil = 0L)
+            }
+            entitlementSettled = true
+            update { clampFreeBlocks(it) }
+        } else if (playSettled) {
+            entitlementSettled = true
+        }
+        if (awaitingRestore && playSettled && (serverSettled || !backend.signedIn)) {
+            awaitingRestore = false
+            toast(
+                if (_state.value.premiumActive()) "Purchases restored."
+                else "No active RotRun Premium purchase found for this account.",
+            )
+        }
+        publishEntitlementResolution()
+    }
+
+    private fun publishEntitlementResolution() {
+        _entitlementResolution.value = playSettled && (serverSettled || !backend.signedIn)
+    }
+
+    private fun applyGrant(grant: AccountEntitlements.Grant) {
+        update { current ->
+            val next = current.copy(
+                premium = true,
+                lifetime = grant.lifetime,
+                productId = grant.productId,
+                premiumUntil = grant.premiumUntil,
+            )
+            val shortStep = com.ahmed.rotrun.logic.ShortOnboardingStep.fromRaw(next.onboardingStep)
+            if (!next.onboardingCompleted && shortStep.isPaywall()) {
+                suppressHomePaywallOnce = true
+                coldLaunchPaywallPending = false
+                com.ahmed.rotrun.logic.ShortOnboarding.finish(next)
+            } else if (!next.onboardingCompleted && OnboardingStep.fromRaw(next.onboardingStep).let {
+                    it == OnboardingStep.GetAccess || it == OnboardingStep.OneTimeOffer || it == OnboardingStep.PurchaseComplete
+                }
+            ) {
+                stepForward(next.copy(onboardingStep = OnboardingStep.PurchaseComplete.raw - 1))
+            } else {
+                next
+            }
+        }
     }
 
     fun saveBlocker(blocker: Blocker): Boolean {
@@ -301,6 +523,11 @@ class RotRunRepository(context: Context) {
     }
 
     fun startFocus(targetMinutes: Int?, legendary: Boolean, scopeName: String) {
+        if (!_state.value.premiumActive() && scopeName != "brainrot") {
+            toast(BlockRules.FREE_LIMIT_MESSAGE)
+            requestPaywall()
+            return
+        }
         val session = FocusSession(
             startedAt = System.currentTimeMillis(),
             targetMinutes = if (legendary) null else targetMinutes,
@@ -308,6 +535,8 @@ class RotRunRepository(context: Context) {
             scope = scopeName,
         )
         update { it.copy(focus = session) }
+        com.ahmed.rotrun.watch.ShieldSession.release()
+        refreshShields()
         val target = if (legendary || targetMinutes == null) "As long as you can!" else "${targetMinutes}m"
         val apps = if (scopeName == "brainrot") "Brainrot Apps" else "All Apps"
         val legend = if (legendary) " · Legendary" else ""
@@ -316,12 +545,30 @@ class RotRunRepository(context: Context) {
 
     fun endFocus() {
         val had = _state.value.focus != null
+        val before = _state.value.recoveryXp
         update { expireFocus(it, force = true) }
+        com.ahmed.rotrun.watch.ShieldSession.release()
+        refreshShields()
         if (had) toast("Focus ended")
+        afterRecovery(before)
     }
 
     fun maybeExpireFocus() {
+        val session = _state.value.focus ?: return
+        val target = session.targetMinutes ?: return
+        if (System.currentTimeMillis() - session.startedAt < target * 60_000L) return
+        val before = _state.value.recoveryXp
         update { expireFocus(it, force = false) }
+        com.ahmed.rotrun.watch.ShieldSession.release()
+        refreshShields()
+        afterRecovery(before)
+    }
+
+    private fun afterRecovery(before: Int) {
+        if (_state.value.recoveryXp <= before) return
+        toast("+${Lockout.RECOVERY_XP} XP · brain recovered")
+        quietAt = 0L
+        refreshUsage()
     }
 
     fun chargeAskBrain(token: Long) {
@@ -337,6 +584,10 @@ class RotRunRepository(context: Context) {
     }
 
     fun grantUnlock(minutes: Int): Boolean {
+        if (lockedOut()) {
+            toast("Brain Health is at 0%. No unlocks until it recovers.")
+            return false
+        }
         if (_state.value.focus != null) return false
         val until = System.currentTimeMillis() + minutes * 60_000L
         update { it.copy(unlockUntil = until) }
@@ -387,14 +638,134 @@ class RotRunRepository(context: Context) {
 
     fun pickStyle(): String? {
         val current = _state.value
-        val styles = buildList {
-            if (current.standardDialogue) add("standard")
-            if (current.mirrorMode) add("mirror")
-            if (current.quickCheck) add("quick")
-            if (current.breathingExercise) add("breathing")
-            if (current.friendCameo && current.cameoToday()) add("cameo")
+        val styles = com.ahmed.rotrun.logic.AskBrainRoute.choices(
+            standardDialogue = current.standardDialogue,
+            mirrorMode = com.ahmed.rotrun.logic.StylePrefs.mirrorEnabled(current.mirrorMode, current.brainCall),
+            quickCheck = current.quickCheck,
+            breathingExercise = current.breathingExercise,
+            friendCameo = com.ahmed.rotrun.logic.StylePrefs.cameoEligible(current.friendCameo),
+        )
+        return com.ahmed.rotrun.logic.AskBrainRoute.choose(styles)
+    }
+
+    /** Current Brain Health, or null while usage access is off or the reading is not from today. */
+    fun health(): Int? {
+        rollOpenDay()
+        val current = _state.value
+        val usage = _usage.value
+        return UsageGuard.healthToday(
+            UsageReading(usage.day, usage.authorized, usage.drainSeconds, usage.todaySeconds),
+            Scoring.dayKey(),
+            current.focusMinutesToday(),
+            BrainHealthLevel.fromLabel(current.brainHealth),
+        )
+    }
+
+    /** True while the 0% lockout toggle is on and today's Brain Health sits at 0%. */
+    fun lockedOut(): Boolean {
+        val current = _state.value
+        if (!current.zeroLockout) return false
+        refreshQuietly()
+        maybeExpireFocus()
+        return Lockout.active(_state.value.zeroLockout, health())
+    }
+
+    fun shieldKind(): ShieldKind {
+        val focus = _state.value.focus
+        val locked = lockedOut()
+        return when {
+            locked -> ShieldKind.Lockout
+            focus != null -> ShieldKind.Focus
+            else -> ShieldKind.Blocked
         }
-        return styles.randomOrNull()
+    }
+
+    fun setZeroLockout(on: Boolean) {
+        update { it.copy(zeroLockout = on, focusRecovery = if (on) it.focusRecovery else false) }
+        if (on) {
+            quietAt = 0L
+            applyUsage(UsageReader.read(app, _state.value))
+            refreshUsage()
+        } else {
+            com.ahmed.rotrun.watch.ShieldSession.release()
+        }
+        refreshShields()
+    }
+
+    fun openChat() {
+        _pulses.tryEmit(UiPulse.OpenChat)
+    }
+
+    fun recordRoutine(message: String) {
+        val text = message.trim()
+        if (text.isEmpty()) return
+        val prefs = app.getSharedPreferences("rotrun.flags", android.content.Context.MODE_PRIVATE)
+        val delivered = prefs.getString("routine.delivered", "").orEmpty().split('\n').filter { it.isNotBlank() }.toMutableList()
+        if (text in delivered) return
+        delivered += text
+        while (delivered.size > 40) delivered.removeAt(0)
+        prefs.edit().putString("routine.delivered", delivered.joinToString("\n")).apply()
+        backend.noteFromRot(text)
+    }
+
+    fun ingestRoutine(message: String) {
+        recordRoutine(message)
+        openChat()
+    }
+
+    fun setFocusRecovery(on: Boolean) = update { it.copy(focusRecovery = on && it.zeroLockout) }
+
+    fun startRecoveryFocus(): Boolean {
+        val current = _state.value
+        if (!current.zeroLockout || !current.focusRecovery || current.focus != null) return false
+        val session = FocusSession(
+            startedAt = System.currentTimeMillis(),
+            targetMinutes = Lockout.RECOVERY_MINUTES,
+            legendary = false,
+            scope = "brainrot",
+            recovery = true,
+        )
+        update { it.copy(focus = session) }
+        com.ahmed.rotrun.watch.ShieldSession.release()
+        refreshShields()
+        toast("Recovery Focus started · ${Lockout.RECOVERY_MINUTES}m")
+        return true
+    }
+
+    @Volatile
+    private var quietAt = 0L
+
+    /** Keeps Brain Health fresh for the services without the backend sync refreshUsage does. */
+    private fun refreshQuietly() {
+        val now = System.currentTimeMillis()
+        val wait = if (_state.value.zeroLockout) 5_000L else 60_000L
+        if (now - quietAt < wait) return
+        quietAt = now
+        scope.launch {
+            applyUsage(withContext(Dispatchers.Default) { UsageReader.read(app, _state.value) })
+        }
+    }
+
+    private fun applyUsage(snapshot: UsageSnapshot) {
+        val today = Scoring.dayKey()
+        val previous = _usage.value
+        val merged = UsageGuard.merge(
+            UsageReading(previous.day, previous.authorized, previous.drainSeconds, previous.todaySeconds),
+            UsageReading(snapshot.day, snapshot.authorized, snapshot.drainSeconds, snapshot.todaySeconds),
+            today,
+        )
+        _usage.value = if (merged.authorized && merged.day == today && snapshot.day == today && snapshot.authorized) {
+            snapshot.copy(day = today, drainSeconds = merged.drainSeconds, todaySeconds = merged.todaySeconds)
+        } else if (merged.authorized && merged.day == today) {
+            previous.copy(day = today, authorized = true, drainSeconds = merged.drainSeconds, todaySeconds = merged.todaySeconds)
+        } else {
+            UsageSnapshot(day = today)
+        }
+        publishWidget()
+    }
+
+    private fun refreshShields() {
+        com.ahmed.rotrun.watch.BlockWatchService.refresh()
     }
 
     fun isBlocked(packageName: String, safety: Set<String>): Boolean {
@@ -404,7 +775,8 @@ class RotRunRepository(context: Context) {
             current.blockers.forEach { addAll(it.packageOrder()) }
             current.appLists.forEach { list -> addAll(list.apps.map { it.packageName }) }
         }
-        val allowed = BlockRules.freeAllowed(ordered, current.premiumActive(), PaywallGate.shows)
+        val premium = current.premiumActive()
+        val allowed = BlockRules.freeAllowed(ordered, premium)
         val windows = current.blockers.map { blocker ->
             val active = blocker.apps.ifEmpty {
                 current.appLists.firstOrNull { it.id == blocker.appListId }?.apps.orEmpty()
@@ -419,10 +791,16 @@ class RotRunRepository(context: Context) {
             )
         }
         val focus = current.focus?.let {
-            BlockRules.FocusGate(allApps = it.scope != "brainrot", brainrot = brickPackages(current))
+            BlockRules.focusGate(
+                allApps = it.scope != "brainrot",
+                brainrot = brickPackages(current),
+                allowed = allowed,
+                premium = premium,
+            )
         }
+        val lockout = if (lockedOut()) allowed else null
         val nowMillis = System.currentTimeMillis()
-        val seconds = if (focus == null && packageName !in safety && packageName !in excluded && nowMillis >= current.unlockUntil) {
+        val seconds = if (lockout == null && focus == null && packageName !in safety && packageName !in excluded && nowMillis >= current.unlockUntil) {
             UsageReader.todaySeconds(app, packageName)
         } else {
             0L
@@ -432,6 +810,7 @@ class RotRunRepository(context: Context) {
             safety = safety,
             excluded = excluded,
             focus = focus,
+            lockout = lockout,
             unlockUntil = current.unlockUntil,
             nowMillis = nowMillis,
             now = ZonedDateTime.now(),
@@ -453,7 +832,27 @@ class RotRunRepository(context: Context) {
                 addAll(list.apps.map { it.packageName })
             }
         }
-        return BlockRules.overFreeCap(existing, proposed, excluded, current.premiumActive(), PaywallGate.shows)
+        return BlockRules.overFreeCap(existing, proposed, excluded, current.premiumActive())
+    }
+
+    private fun clampFreeBlocks(current: SavedState): SavedState {
+        if (current.premiumActive()) return current
+        val excluded = current.excluded.map { it.packageName }.toSet()
+        val ordered = buildList {
+            current.blockers.forEach { addAll(it.packageOrder()) }
+            current.appLists.forEach { list -> addAll(list.apps.map { it.packageName }) }
+        }
+        val allowed = BlockRules.freeAllowed(ordered, premium = false)
+        fun keep(apps: List<TrackedApp>) = apps.filter { it.packageName in allowed || it.packageName in excluded }
+        return current.copy(
+            appLists = current.appLists.map { it.copy(apps = keep(it.apps)) },
+            blockers = current.blockers.map { blocker ->
+                blocker.copy(
+                    apps = keep(blocker.apps),
+                    modeApps = blocker.modeApps.mapValues { keep(it.value) },
+                )
+            },
+        )
     }
 
     private fun considerBatteryPrompt(state: SavedState) {
@@ -489,6 +888,12 @@ class RotRunRepository(context: Context) {
             publishWidget()
             WatchController.sync(app, _state.value)
         }
+        val usageDay = _usage.value.day
+        if (usageDay.isNotBlank() && usageDay != Scoring.dayKey()) {
+            quietAt = 0L
+            refreshUsage()
+            refreshShields()
+        }
     }
 
     private fun rollDay(current: SavedState): SavedState {
@@ -497,7 +902,7 @@ class RotRunRepository(context: Context) {
         val streak = Scoring.nextOpenStreak(current.lastOpenDay, current.streak, today, yesterday)
         var next = current.copy(streak = streak, longestStreak = maxOf(current.longestStreak, streak), lastOpenDay = today)
         if (next.xpDay != today) {
-            next = next.copy(xpDay = today, askBrainCount = 0, ransomDebit = 0)
+            next = next.copy(xpDay = today, askBrainCount = 0, ransomDebit = 0, recoveryXp = 0)
         }
         return next
     }
@@ -520,7 +925,8 @@ class RotRunRepository(context: Context) {
         val day = Scoring.dayKey()
         val map = current.focusMinutesByDay.toMutableMap()
         map[day] = (map[day] ?: 0) + creditMinutes
-        return current.copy(focus = null, focusMinutesByDay = map)
+        val bonus = if (Lockout.recoveryEarned(current.focusRecovery, session.recovery, creditMinutes)) Lockout.RECOVERY_XP else 0
+        return current.copy(focus = null, focusMinutesByDay = map, recoveryXp = current.recoveryXp + bonus)
     }
 
     private fun publishWidget() {
@@ -591,6 +997,7 @@ class RotRunRepository(context: Context) {
         put("standardDialogue", state.standardDialogue)
         put("breathingExercise", state.breathingExercise)
         put("mirrorMode", state.mirrorMode)
+        put("brainCall", state.brainCall)
         put("quickCheck", state.quickCheck)
         put("friendCameo", state.friendCameo)
         put("streak", state.streak)
@@ -599,6 +1006,9 @@ class RotRunRepository(context: Context) {
         put("askBrainCount", state.askBrainCount)
         put("ransomDebit", state.ransomDebit)
         put("xpDay", state.xpDay)
+        put("zeroLockout", state.zeroLockout)
+        put("focusRecovery", state.focusRecovery)
+        put("recoveryXp", state.recoveryXp)
         put("focusMinutesByDay", JSONObject(state.focusMinutesByDay.mapValues { it.value }))
         put("appLists", JSONArray().apply { state.appLists.forEach { put(encodeList(it)) } })
         put("blockers", JSONArray().apply { state.blockers.forEach { put(encodeBlocker(it)) } })
@@ -623,7 +1033,11 @@ class RotRunRepository(context: Context) {
         val focusJson = json.optJSONObject("focus")
         return SavedState(
             onboardingCompleted = json.optBoolean("onboardingCompleted"),
-            onboardingStep = json.optInt("onboardingStep"),
+            onboardingStep = if (json.optBoolean("onboardingCompleted")) {
+                json.optInt("onboardingStep")
+            } else {
+                json.optInt("onboardingStep").takeIf { it in 0..com.ahmed.rotrun.logic.ShortOnboardingStep.OneTimeOffer.raw } ?: 0
+            },
             pendingResumeStep = json.optInt("pendingResumeStep", -1).takeIf { it >= 0 },
             premium = json.optBoolean("premium"),
             productId = json.optString("productId").ifBlank { null },
@@ -651,7 +1065,14 @@ class RotRunRepository(context: Context) {
             appIcon = json.optString("appIcon", "Default"),
             standardDialogue = json.optBoolean("standardDialogue", true),
             breathingExercise = json.optBoolean("breathingExercise", true),
-            mirrorMode = json.optBoolean("mirrorMode", true),
+            mirrorMode = com.ahmed.rotrun.logic.StylePrefs.mirrorEnabled(
+                json.optBoolean("mirrorMode", true),
+                json.optBoolean("brainCall", json.optBoolean("mirrorMode", true)),
+            ),
+            brainCall = com.ahmed.rotrun.logic.StylePrefs.mirrorEnabled(
+                json.optBoolean("mirrorMode", true),
+                json.optBoolean("brainCall", json.optBoolean("mirrorMode", true)),
+            ),
             quickCheck = json.optBoolean("quickCheck", true),
             friendCameo = json.optBoolean("friendCameo", true),
             streak = json.optInt("streak", 1),
@@ -660,6 +1081,9 @@ class RotRunRepository(context: Context) {
             askBrainCount = json.optInt("askBrainCount"),
             ransomDebit = json.optInt("ransomDebit"),
             xpDay = json.optString("xpDay"),
+            zeroLockout = json.optBoolean("zeroLockout"),
+            focusRecovery = json.optBoolean("focusRecovery"),
+            recoveryXp = json.optInt("recoveryXp"),
             focusMinutesByDay = json.optJSONObject("focusMinutesByDay").toIntMap(),
             appLists = lists,
             blockers = blockers,
@@ -671,6 +1095,7 @@ class RotRunRepository(context: Context) {
                     targetMinutes = if (it.has("targetMinutes") && !it.isNull("targetMinutes")) it.optInt("targetMinutes") else null,
                     legendary = it.optBoolean("legendary"),
                     scope = it.optString("scope", "all"),
+                    recovery = it.optBoolean("recovery"),
                 )
             },
             playGamesConnected = json.optBoolean("playGamesConnected"),
@@ -750,6 +1175,7 @@ private fun encodeFocus(session: FocusSession) = JSONObject()
     .put("startedAt", session.startedAt)
     .put("legendary", session.legendary)
     .put("scope", session.scope)
+    .put("recovery", session.recovery)
     .apply { if (session.targetMinutes != null) put("targetMinutes", session.targetMinutes) }
 
 private fun JSONArray?.toApps(): List<TrackedApp> {
